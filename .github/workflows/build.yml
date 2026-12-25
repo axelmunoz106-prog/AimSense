@@ -24,6 +24,7 @@ jobs:
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || true
           grep -E "error:|BUILD SUCCEEDED|BUILD FAILED" build.log || true
+          grep -q "BUILD SUCCEEDED" build.log
 
       - name: Resumen
         if: always()

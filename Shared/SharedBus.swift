@@ -77,11 +77,19 @@ final class SharedBus {
         let a: [CFString: Any] = [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey: K.fw, kCVPixelBufferHeightKey: K.fh]
         CVPixelBufferCreate(nil, K.fw, K.fh, kCVPixelFormatType_32BGRA, a as CFDictionary, &pb)
-        if let pb {
-            CVPixelBufferLockBaseAddress(pb, [])
-            bytes.withUnsafeBytes { memcpy(CVPixelBufferGetBaseAddress(pb), $0.baseAddress, K.fbytes) }
-            CVPixelBufferUnlockBaseAddress(pb, [])
+        if let out = pb {
+            CVPixelBufferLockBaseAddress(out, [])
+            bytes.withUnsafeBytes { memcpy(CVPixelBufferGetBaseAddress(out), $0.baseAddress, K.fbytes) }
+            CVPixelBufferUnlockBaseAddress(out, [])
+            return out
         }
-        return pb ?? CVPixelBufferCreate(nil, 1, 1, kCVPixelFormatType_32BGRA, nil, nil)!
+        return fallbackBuffer()
+    }
+
+    /// Buffer de 1×1 por si falla la creación del grande.
+    private func fallbackBuffer() -> CVPixelBuffer {
+        var small: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 1, 1, kCVPixelFormatType_32BGRA, nil, &small)
+        return small ?? CVPixelBufferCreate(nil, 2, 2, kCVPixelFormatType_32BGRA, nil, &small) == kCVReturnSuccess ? small! : small!
     }
 }
