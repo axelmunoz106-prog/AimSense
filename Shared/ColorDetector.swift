@@ -43,7 +43,7 @@ enum ColorDetector {
             guard g.count >= t.minCells else { return nil }
             let xs = g.map(\.x), ys = g.map(\.y)
             let bx = xs.min()!, by = ys.min()!, bw = xs.max()! - bx, bh = ys.max()! - by
-            guard bw >= t.minWidth, bh >= 3, bh <= t.maxHeight else { return nil }
+            guard bw >= CGFloat(t.minWidth), bh >= 3, bh <= CGFloat(t.maxHeight) else { return nil }
             let aspect = CGFloat(bw) / CGFloat(max(bh, 1))
             guard aspect >= t.minAspect else { return nil }
             let density = Float(g.count) / Float(max(1, (bw / 6 + 1) * (bh / 6 + 1)))
