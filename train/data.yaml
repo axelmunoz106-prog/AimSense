@@ -1,0 +1,7 @@
+# Ajusta `U`path`` a la carpeta donde queden los frames y las etiquetas.
+path: ../dataset/AimSense
+train: images/train
+val: images/val
+
+names:
+  0: head

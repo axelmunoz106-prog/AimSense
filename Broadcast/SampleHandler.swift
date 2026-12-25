@@ -1,0 +1,99 @@
+import ReplayKit
+import CoreImage
+import CoreMedia
+import CoreVideo
+import UIKit
+
+/// Extensión de difusión: recibe los frames de la pantalla, los orienta, los
+/// encaja en el tamaño del bus (K.fw × K.fh) y los publica para la app.
+final class SampleHandler: RPBroadcastSampleHandler {
+
+    private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    private let colorSpace = CGColorSpaceCreateDeviceRGB()
+    private var frame: CVPixelBuffer?
+    private var lastWrite: CFTimeInterval = 0
+    private var slot = -1
+
+    override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
+        SharedBus.shared.setWriter(true)
+    }
+
+    override func broadcastPaused() {}
+
+    override func broadcastResumed() {}
+
+    override func broadcastFinished() {
+        SharedBus.shared.setWriter(false)
+    }
+
+    override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer,
+                                      with sampleBufferType: RPSampleBufferType) {
+        guard sampleBufferType == .video else { return }
+        guard let image = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+
+        // A la app le basta con 30 fps.
+        let now = CFAbsoluteTimeGetCurrent()
+        guard now - lastWrite >= 1.0 / 30.0 else { return }
+        lastWrite = now
+
+        guard let dst = target() else { return }
+
+        var img = CIImage(cvPixelBuffer: image).oriented(Self.orientation(of: sampleBuffer))
+        let w = img.extent.width, h = img.extent.height
+        guard w > 0, h > 0 else { return }
+
+        // Encaje tipo "aspect fill": se escala y se centra el recorte.
+        let scale = max(CGFloat(K.fw) / w, CGFloat(K.fh) / h)
+        img = img.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        img = img.transformed(by: CGAffineTransform(translationX: (CGFloat(K.fw) - img.extent.width) / 2,
+                                                     y: (CGFloat(K.fh) - img.extent.height) / 2))
+        ciContext.render(img, to: dst,
+                         bounds: CGRect(x: 0, y: 0, width: K.fw, height: K.fh),
+                         colorSpace: colorSpace)
+
+        copy(dst)
+    }
+
+    private func target() -> CVPixelBuffer? {
+        if let frame { return frame }
+        var pb: CVPixelBuffer?
+        let attrs: [CFString: Any] = [
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey: K.fw,
+            kCVPixelBufferHeightKey: K.fh,
+            kCVPixelBufferIOSurfacePropertiesKey: [:] as [String: Any]
+        ]
+        CVPixelBufferCreate(kCFAllocatorDefault, K.fw, K.fh, kCVPixelFormatType_32BGRA,
+                            attrs as CFDictionary, &pb)
+        frame = pb
+        return pb
+    }
+
+    /// Copia el frame al bus y lo publica en el siguiente slot.
+    private func copy(_ pb: CVPixelBuffer) {
+        slot = (slot + 1) % K.slots
+        guard let dst = SharedBus.shared.mutableSlot(slot) else { return }
+
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let src = CVPixelBufferGetBaseAddress(pb) else { return }
+
+        let row = K.fw * 4
+        let rb = CVPixelBufferGetBytesPerRow(pb)
+        if rb == row {
+            memcpy(dst, src, K.fbytes)
+        } else {
+            for y in 0..<K.fh {
+                memcpy(dst.advanced(by: y * row), src.advanced(by: y * rb), row)
+            }
+        }
+        SharedBus.shared.publish(slot: slot)
+    }
+
+    private static func orientation(of sb: CMSampleBuffer) -> CGImagePropertyOrientation {
+        let raw = (CMGetAttachment(sb, key: RPVideoSampleOrientationKey as CFString,
+                                   attachmentModeOut: nil) as? NSNumber)?.uint32Value
+        guard let raw = raw, let o = CGImagePropertyOrientation(rawValue: raw) else { return .up }
+        return o
+    }
+}

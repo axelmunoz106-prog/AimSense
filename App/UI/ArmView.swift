@@ -1,0 +1,104 @@
+import SwiftUI
+import ReplayKit
+
+/// Pantalla principal: armar el asistente, lanzar la difusión y ver el estado.
+struct ArmView: View {
+    @ObservedObject private var settings = Settings.shared
+    @ObservedObject private var diag = Diag.shared
+    @State private var showDebug = false
+    @State private var showCalibrar = false
+    @State private var broadcasting = false
+
+    var body: some View {
+        let _ = diag.revision
+        NavigationStack {
+            Form {
+                Section("Aim Assist") {
+                    Toggle("Activo", isOn: $settings.armed)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(String(format: "AIM ASSIST %d%%", Int(settings.strength * 100)))
+                            .font(.headline)
+                        Slider(value: $settings.strength, in: 0.1...1.0, step: 0.05)
+                    }
+                }
+
+                Section("Difusión") {
+                    HStack(spacing: 12) {
+                        BroadcastPicker()
+                            .frame(width: 44, height: 44)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(broadcasting ? "Difusión activa" : "Difusión detenida")
+                                .font(.headline)
+                            Text("Pulsa el botón, elige AimSense y abre CODM.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Section("Estado") {
+                    LabeledContent("Modo", value: Detector.shared.modelReady ? "modelo" : "color")
+                    LabeledContent("Detector", value: String(format: "%.1f ms", diag.ms))
+                    LabeledContent("FPS", value: String(format: "%.0f", diag.fps))
+                    LabeledContent("Frames", value: "\(diag.frames)")
+                }
+
+                Section {
+                    Button("Calibrar") { showCalibrar = true }
+                    Button("Debug") { showDebug = true }
+                }
+            }
+            .navigationTitle("AimSense")
+            .sheet(isPresented: $showDebug) { DebugPreview() }
+            .sheet(isPresented: $showCalibrar) { CalibrarView() }
+            .onChange(of: settings.armed) { _, on in
+                if on { AssistEngine.shared.start() } else { AssistEngine.shared.stop() }
+            }
+            .task {
+                while !Task.isCancelled {
+                    broadcasting = SharedBus.shared.writerActive
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                }
+            }
+        }
+    }
+}
+
+/// Prueba rápida para confirmar que la vibración se siente con el móvil en la mano.
+struct CalibrarView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var sent = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 24) {
+                Image(systemName: "iphone.radiowaves.left.and.right")
+                    .font(.system(size: 44))
+                    .foregroundStyle(.tint)
+                Text("Con el móvil en la mano, pulsa el botón: deben llegar tres golpes secos.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                Button("Probar vibración") {
+                    Haptics.shared.test()
+                    sent = true
+                }
+                .buttonStyle(.borderedProminent)
+                if sent {
+                    Text("¿No los has notado? Revisa Ajustes › Sonidos y vibración › Vibración del sistema.")
+                        .font(.caption)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding()
+            .navigationTitle("Calibrar")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Listo") { dismiss() }
+                }
+            }
+        }
+    }
+}
