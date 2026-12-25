@@ -90,6 +90,7 @@ final class SharedBus {
     private func fallbackBuffer() -> CVPixelBuffer {
         var small: CVPixelBuffer?
         CVPixelBufferCreate(nil, 1, 1, kCVPixelFormatType_32BGRA, nil, &small)
-        return small ?? CVPixelBufferCreate(nil, 2, 2, kCVPixelFormatType_32BGRA, nil, &small) == kCVReturnSuccess ? small! : small!
+        guard let small else { fatalError("SharedBus: no se pudo crear el CVPixelBuffer") }
+        return small
     }
 }
