@@ -6,7 +6,7 @@ import UIKit
 
 /// Extensión de difusión: recibe los frames de la pantalla, los orienta, los
 /// encaja en 640×360 (y descarta uno de cada dos: 30 fps bastan) y los publica
-/// en el bus con seqlock.
+/// en el bus con seqlock (o por loopback si no hay App Group).
 final class SampleHandler: RPBroadcastSampleHandler {
 
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
@@ -19,7 +19,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         SharedBus.shared.setWriter(true)
-        Log.i("ext", "difusión iniciada (bus \(SharedBus.shared.header != nil ? "ok" : "sin App Group"))")
+        if SharedBus.shared.header == nil {
+            LoopbackServer.shared.start()
+        }
+        Log.i("ext", "difusión iniciada (bus \(SharedBus.shared.header != nil ? "ok" : "tcp loopback"))")
     }
 
     override func broadcastPaused() {}
@@ -28,6 +31,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     override func broadcastFinished() {
         SharedBus.shared.setWriter(false)
+        LoopbackServer.shared.stop()
         Log.i("ext", "difusión terminada")
     }
 
@@ -75,13 +79,15 @@ final class SampleHandler: RPBroadcastSampleHandler {
     }
 
     /// Copia el frame al bus dentro de la sección crítica y lo cierra (seqlock).
+    /// Sin bus (sin App Group) lo manda por loopback a la app.
     private func copy(_ pb: CVPixelBuffer) {
         slot = (slot + 1) % K.slots
         guard let dst = SharedBus.shared.beginWrite(slot: slot) else {
             if !loggedNoBus {
                 loggedNoBus = true
-                Log.e("ext", "sin bus: no se puede publicar el frame")
+                Log.i("ext", "sin bus: se envía por tcp loopback")
             }
+            LoopbackServer.shared.send(pb)
             return
         }
         if !loggedFirst {

@@ -3,7 +3,7 @@ import CoreVideo
 
 /// Lado host del bus: comprueba la secuencia (seqlock), copia el frame a un pool
 /// reciclado y lo entrega al pipeline. Si el frame cambió durante la copia, se
-/// descarta en vez de procesar basura.
+/// descarta en vez de procesar basura. Sin App Group, lee por loopback.
 final class FrameConsumer {
     static let shared = FrameConsumer()
 
@@ -31,7 +31,11 @@ final class FrameConsumer {
 
     /// Siguiente frame íntegro, o nil si no hay uno nuevo.
     func next() -> CVPixelBuffer? {
-        guard let h = SharedBus.shared.header else { return nil }
+        // Sin App Group (firma de terceros): se leen los frames por loopback.
+        guard let h = SharedBus.shared.header else {
+            LoopbackClient.shared.start()
+            return LoopbackClient.shared.next()
+        }
         let s = h.pointee.seq
         guard s & 1 == 0, s != lastSeq, !pool.isEmpty else { return nil }
 
