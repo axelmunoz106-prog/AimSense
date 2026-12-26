@@ -41,7 +41,7 @@ struct ColorConfig: Codable {
         guard let d = try? JSONEncoder().encode(self) else { return }
         UserDefaults(suiteName: K.group)?.set(d, forKey: "cconf")
     }
-    func reset() { near = .near; mid = .mid; far = .far }
+    mutating func reset() { near = .near; mid = .mid; far = .far }
 }
 
 enum ColorDetector {
