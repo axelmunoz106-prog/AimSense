@@ -133,6 +133,7 @@ final class Detector {
             let extra = ColorDetector.find(pb, roi: full, config: colorConfig(pb, roi: full),
                                            minDelta: Int(RedBaseline.shared.threshold()))
             for e in extra where wideMask.contains(CGPoint(x: e.box.midX, y: e.box.midY))
+                && e.box.midY > 0.26
                 && !found.contains(where: { $0.box.iou(e.box) > 0.3 }) {
                 found.append(e)
             }
@@ -198,11 +199,11 @@ final class Detector {
             found = kept
         }
 
-        // Modelo entrenado de personas (Vision): cada 4 frames busca figuras
-        // humanas, aunque su ropa no sea roja o vayan de espaldas. Va después de
-        // los filtros de color porque no depende de ellos; el tracker mantiene el
-        // objetivo entre tanto (margen de 1,5 s extrapolando la velocidad).
-        if frameCount % 4 == 2 {
+        // Modelo entrenado de personas (Vision): busca figuras humanas, aunque su
+        // ropa no sea roja o vayan de espaldas. Va después de los filtros de color
+        // porque no depende de ellos; el tracker mantiene el objetivo entre tanto
+        // (margen de 1,5 s extrapolando la velocidad).
+        if frameCount % 2 == 0 {
             let people = personTargets(pb)
             if !people.isEmpty && !loggedPerson {
                 loggedPerson = true
@@ -238,7 +239,10 @@ final class Detector {
         var out: [Target] = []
         for o in (req.results ?? []) {
             let box = o.boundingBox
-            guard box.height * CGFloat(K.fh) >= 10 else { continue }
+            guard box.height * CGFloat(K.fh) >= 8 else { continue }
+            // Fuera el propio personaje (abajo en el centro, ocupa media pantalla)
+            // y la franja del HUD.
+            guard box.height <= 0.36, box.minY >= 0.08 else { continue }
             guard wideMask.contains(CGPoint(x: box.midX, y: box.midY)) else { continue }
             out.append(Target(box: box, score: Float(min(0.95, 0.60 + o.confidence * 0.35))))
         }
@@ -321,7 +325,7 @@ final class Detector {
             // Visión: y arriba.
             let box = CGRect(x: px / CGFloat(w), y: 1 - (py + bh) / CGFloat(h),
                              width: bw / CGFloat(w), height: bh / CGFloat(h))
-            guard wideMask.contains(CGPoint(x: box.midX, y: box.midY)) else { continue }
+            guard wideMask.contains(CGPoint(x: box.midX, y: box.midY)), box.midY > 0.26 else { continue }
             // Score algo más alto que el color flojo para que no lo filtre el
             // control de "texto encima" (un enemigo corriendo sale borroso).
             out.append(Target(box: box, score: 0.78))

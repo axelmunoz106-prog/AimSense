@@ -76,7 +76,8 @@ final class AssistEngine {
 
         // Solo se guía en partida, con el juego al frente y con imagen viva
         // (aquí siempre hay frame nuevo: si no llegara, se habría salido antes).
-        guard st == .armed, GameLink.isFrontmost(framesFresh: true) else {
+        guard st == .armed, MatchDetector.shared.state == .inMatch,
+              GameLink.isFrontmost(framesFresh: true) else {
             if st == .armed, let front = FrontmostApp.bundleID, let id = CODM.bundleID,
                front != id, lastFront != front {
                 lastFront = front

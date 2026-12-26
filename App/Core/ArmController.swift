@@ -150,8 +150,12 @@ final class ArmController: ObservableObject {
                 }
             }
         case .armed:
-            if outSince > 0, CFAbsoluteTimeGetCurrent() - outSince > 30 {
-                disarm("30 s fuera del juego")
+            // Solo se desarma por estar fuera de partida si además el juego ya no
+            // está al frente o no llegan frames; si sigues en CODM (menús, campo
+            // de tiro) se queda armado esperando.
+            if outSince > 0, CFAbsoluteTimeGetCurrent() - outSince > 45,
+               (!GameLink.isFrontmost(framesFresh: true) || Diag.shared.stale > 1.5) {
+                disarm("fuera del juego")
             }
         }
     }

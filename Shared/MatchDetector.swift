@@ -18,6 +18,7 @@ final class MatchDetector {
     private var sinceFlip: CFAbsoluteTime = 0
     private var n = 0
     private var lastAmmoSearch: CFAbsoluteTime = 0
+    private var lastAmmoSeen: CFAbsoluteTime = 0
     var onChange: ((MatchState) -> Void)?
     /// Huella del minimapa: identifica el mapa para sus presets de umbrales.
     private(set) var mapHash: UInt32?
@@ -33,6 +34,7 @@ final class MatchDetector {
         sinceFlip = 0
         n = 0
         lastAmmoSearch = 0
+        lastAmmoSeen = 0
     }
 
     /// Llamado desde FrameConsumer cada frame
@@ -50,7 +52,10 @@ final class MatchDetector {
         hud = hudVariance(pb)
         motion = motionEnergy(pb)
         if n % 9 == 0 {
-            ammo = ammoDigits(pb)
+            if ammoDigits(pb) { lastAmmoSeen = CFAbsoluteTimeGetCurrent() }
+            // La munición se mantiene 2,5 s: si el OCR falla un muestreo suelto
+            // no se cae la señal de partida.
+            ammo = CFAbsoluteTimeGetCurrent() - lastAmmoSeen < 2.5
             mapHash = fingerprint(pb)
         }
 
@@ -128,13 +133,19 @@ final class MatchDetector {
         return true
     }
 
+    /// Texto que es un contador: lleva algún número y ninguna letra (admite
+    /// "40", "40/120" y "40 /∞").
+    private static func isCount(_ s: String) -> Bool {
+        s.contains(where: { $0.isNumber }) && !s.contains(where: { $0.isLetter })
+    }
+
     private func digits(_ pb: CVPixelBuffer, _ crop: CGRect) -> Bool {
         var found = false
         let req = VNRecognizeTextRequest { r, _ in
             let obs = (r as? VNRecognizeTextRequest)?.results ?? []
             found = obs
                 .compactMap { $0.topCandidates(1).first?.string }
-                .compactMap { Int($0) }.isEmpty == false
+                .contains(where: { MatchDetector.isCount($0) })
         }
         req.recognitionLevel = .fast
         req.regionOfInterest = crop
@@ -142,26 +153,26 @@ final class MatchDetector {
         return found
     }
 
-    /// Busca en la banda inferior (donde CODM pone la munición) una observación
-    /// que sea solo números y devuelve un recorte con margen a su alrededor.
+    /// Busca en la banda inferior una lectura que sea solo números y devuelve
+    /// un recorte con margen a su alrededor. Se salta la franja de vida/armadura
+    /// (los "100" de abajo del todo) y se prefiere el contador con "/".
     private func findAmmo(_ pb: CVPixelBuffer) -> CGRect? {
-        var boxes: [CGRect] = []
+        var boxes: [(CGRect, String)] = []
         let req = VNRecognizeTextRequest { r, _ in
             for o in ((r as? VNRecognizeTextRequest)?.results ?? []) {
                 guard let s = o.topCandidates(1).first?.string else { continue }
-                guard s.contains(where: { $0.isNumber }) else { continue }
-                // Solo números, "/" y separadores: fuera marcadores de tiempo o
-                // textos con letras.
-                guard s.count <= 10, s.allSatisfy({ $0.isNumber || $0 == "/" || $0 == "-" || $0 == " " || $0 == "." || $0 == "," }) else { continue }
-                boxes.append(o.boundingBox)
+                guard s.count <= 10, MatchDetector.isCount(s) else { continue }
+                guard o.boundingBox.midY > 0.085 else { continue }
+                boxes.append((o.boundingBox, s))
             }
         }
         req.recognitionLevel = .fast
         req.regionOfInterest = CGRect(x: 0, y: 0, width: 1, height: 0.22)
         try? VNImageRequestHandler(cvPixelBuffer: pb, options: [:]).perform([req])
-        guard let first = boxes.first else { return nil }
+        let pick = boxes.first(where: { $0.1.contains("/") }) ?? boxes.first
+        guard let first = pick?.0 else { return nil }
         let full = CGRect(x: 0, y: 0, width: 1, height: 1)
-        let r = first.insetBy(dx: -0.05, dy: -0.03).intersection(full)
+        let r = first.insetBy(dx: -0.04, dy: -0.025).intersection(full)
         guard r.width >= 0.05, r.height >= 0.03 else { return nil }
         return r
     }

@@ -90,7 +90,11 @@ final class AimSolver {
         // En burst el margen se ensancha (×1,5): los tiros 2 y 3 siguen contando.
         var dead = Settings.shared.deadZoneDeg
         if firing { dead *= 1.5 }
-        var n = Seeker.normalize(lastErrDeg, dead: dead)
+        // El alcance del canal crece con el FOV: con 80° son ~26°, no 16°, para
+        // que el tono y los pulsos se noten también cuando el objetivo está a un
+        // lado de la mira y no justo debajo.
+        let range = max(16.0, hFov * 0.32)
+        var n = Seeker.normalize(lastErrDeg, dead: dead, range: range)
         if scope { n *= 0.6 }
         if b.height * CGFloat(K.fh) < 5 { n *= 0.7 }
         if CFAbsoluteTimeGetCurrent() - lastLog > 3 {
