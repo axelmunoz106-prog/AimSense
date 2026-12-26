@@ -1,7 +1,8 @@
 import Foundation
 import Combine
 
-/// Telemetría para la interfaz: latencia del detector, fps y frames analizados.
+/// Telemetría para la interfaz y el autodiagnóstico: frames, detecciones,
+/// pulsos y latencia, con cerrojo.
 final class Diag: ObservableObject {
     static let shared = Diag()
 
@@ -9,6 +10,9 @@ final class Diag: ObservableObject {
     private var _ms: Double = 0
     private var _fps: Double = 0
     private var _frames: UInt64 = 0
+    private var _hits: UInt64 = 0
+    private var _pulses: UInt64 = 0
+    private var _latency: Double = 0
     private var lastFrame: CFTimeInterval = 0
     private var lastBump: CFTimeInterval = 0
     private var _firing = false
@@ -36,6 +40,21 @@ final class Diag: ObservableObject {
         return _frames
     }
 
+    var hits: UInt64 {
+        lock.lock(); defer { lock.unlock() }
+        return _hits
+    }
+
+    var pulses: UInt64 {
+        lock.lock(); defer { lock.unlock() }
+        return _pulses
+    }
+
+    var latency: Double {
+        lock.lock(); defer { lock.unlock() }
+        return _latency
+    }
+
     var firing: Bool {
         get { lock.lock(); defer { lock.unlock() }; return _firing }
         set { lock.lock(); _firing = newValue; lock.unlock() }
@@ -60,6 +79,16 @@ final class Diag: ObservableObject {
         lastFrame = now
         lock.unlock()
         bump()
+    }
+
+    func hit() { lock.lock(); _hits &+= 1; lock.unlock() }
+
+    func pulse() { lock.lock(); _pulses &+= 1; lock.unlock() }
+
+    func noteLatency(_ ms: Double) {
+        lock.lock()
+        _latency += (ms - _latency) * 0.2
+        lock.unlock()
     }
 
     /// Avisa a la interfaz como mucho cinco veces por segundo.

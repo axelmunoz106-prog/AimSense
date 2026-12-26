@@ -23,6 +23,10 @@ final class Detector {
     private(set) var lastFrame: CVPixelBuffer?
     private(set) var cross = CGPoint(x: 0.5, y: 0.5)
 
+    private var frameCount = 0
+    private var cachedCfg = ColorConfig()
+    private var cfgAge = 999
+
     func refreshFov() {
         if let f = ContainerSens.hFov() { hFov = f }
         degPerPx = hFov / Double(K.fw)
@@ -41,17 +45,38 @@ final class Detector {
     }
 
     func roi(_ w: CGFloat, _ h: CGFloat) -> CGRect {
-        let p = CGFloat(Settings.shared.fovDp) * UIScreen.main.scale
+        // El FOV en puntos se pasa a píxeles del frame (el frame ya no es nativo).
+        let perPoint = w / max(UIScreen.main.bounds.width, 1)
+        let p = CGFloat(Settings.shared.fovDp) * perPoint
         let r = CGRect(x: (w - p * 2) / 2, y: (h - p * 2.6) / 2, width: p * 2, height: p * 2.6)
         // La ROI nunca puede salirse del frame: Vision la quiere dentro de [0, 1].
         let i = r.intersection(CGRect(x: 0, y: 0, width: w, height: h))
         return i.isNull || i.isEmpty ? CGRect(x: 0, y: 0, width: w, height: h) : i
     }
 
+    /// Configuración de color vigente, con el baseline adaptativo de rojez
+    /// aplicado (en un mapa rojo el fondo sube y el umbral sube con él).
+    private func colorConfig(_ pb: CVPixelBuffer, roi: CGRect) -> ColorConfig {
+        if cfgAge > 30 {
+            cachedCfg = Settings.shared.colorConfig
+            cfgAge = 0
+        }
+        cfgAge += 1
+        if frameCount % 10 == 0 {
+            RedBaseline.shared.update(RedBaseline.sample(pb, roi: roi))
+        }
+        let t = Int(RedBaseline.shared.threshold())
+        cachedCfg.near.delta = max(cachedCfg.near.delta, t)
+        cachedCfg.mid.delta = max(cachedCfg.mid.delta, t)
+        cachedCfg.far.delta = max(cachedCfg.far.delta, t)
+        return cachedCfg
+    }
+
     func submit(_ pb: CVPixelBuffer) {
         lock.lock(); if busy { lock.unlock(); return }; busy = true; lock.unlock()
         defer { lock.lock(); busy = false; lock.unlock() }
 
+        frameCount &+= 1
         let w = CGFloat(CVPixelBufferGetWidth(pb)), h = CGFloat(CVPixelBufferGetHeight(pb))
         let r = roi(w, h)
         let t0 = CFAbsoluteTimeGetCurrent()
@@ -73,8 +98,28 @@ final class Detector {
                               score: o.confidence)
             }
         } else {
-            found = ColorDetector.find(pb, roi: r, config: Settings.shared.colorConfig)
+            found = ColorDetector.find(pb, roi: r, config: colorConfig(pb, roi: r))
         }
+
+        // Por debajo de 5 px de alto hace falta más confianza: mejor callar que mentir.
+        found = found.filter { $0.box.height * CGFloat(K.fh) >= 5 || $0.score >= 0.7 }
+
+        // Persistencia: 3 de los últimos 5 frames en la misma zona.
+        found = Persistence.shared.keep(found)
+
+        // Confirmación por texto: una placa real tiene nombre (OCR solo a los
+        // candidatos, como mucho dos por frame).
+        if !found.isEmpty {
+            let ranked = found.sorted { $0.score > $1.score }
+            var kept: [Target] = []
+            for (i, t) in ranked.enumerated() {
+                if i < 2, !PlateText.shared.confirm(pb, t.box) { continue }
+                kept.append(t)
+            }
+            found = kept
+        }
+        if !found.isEmpty { Diag.shared.hit() }
+
         Diag.shared.ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
         lastFrame = pb
         cross = Crosshair.find(pb) ?? CGPoint(x: 0.5, y: 0.5)

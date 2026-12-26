@@ -5,7 +5,8 @@ import CoreVideo
 import UIKit
 
 /// Extensión de difusión: recibe los frames de la pantalla, los orienta, los
-/// encaja en el tamaño del bus (K.fw × K.fh) y los publica para la app.
+/// encaja en 640×360 (y descarta uno de cada dos: 30 fps bastan) y los publica
+/// en el bus con seqlock.
 final class SampleHandler: RPBroadcastSampleHandler {
 
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
@@ -31,7 +32,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard sampleBufferType == .video else { return }
         guard let image = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
-        // A la app le basta con 30 fps.
+        // 1 de cada 2 frames: a la app le bastan 30 fps.
         let now = CFAbsoluteTimeGetCurrent()
         guard now - lastWrite >= 1.0 / 30.0 else { return }
         lastWrite = now
@@ -69,25 +70,25 @@ final class SampleHandler: RPBroadcastSampleHandler {
         return pb
     }
 
-    /// Copia el frame al bus y lo publica en el siguiente slot.
+    /// Copia el frame al bus dentro de la sección crítica y la cierra (seqlock).
     private func copy(_ pb: CVPixelBuffer) {
         slot = (slot + 1) % K.slots
-        guard let dst = SharedBus.shared.mutableSlot(slot) else { return }
+        guard let dst = SharedBus.shared.beginWrite(slot: slot) else { return }
 
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
-        guard let src = CVPixelBufferGetBaseAddress(pb) else { return }
-
-        let row = K.fw * 4
-        let rb = CVPixelBufferGetBytesPerRow(pb)
-        if rb == row {
-            memcpy(dst, src, K.fbytes)
-        } else {
-            for y in 0..<K.fh {
-                memcpy(dst.advanced(by: y * row), src.advanced(by: y * rb), row)
+        if let src = CVPixelBufferGetBaseAddress(pb) {
+            let row = K.fw * 4
+            let rb = CVPixelBufferGetBytesPerRow(pb)
+            if rb == row {
+                memcpy(dst, src, K.fbytes)
+            } else {
+                for y in 0..<K.fh {
+                    memcpy(dst.advanced(by: y * row), src.advanced(by: y * rb), row)
+                }
             }
         }
-        SharedBus.shared.publish(slot: slot)
+        SharedBus.shared.endWrite()
     }
 
     private static func orientation(of sb: CMSampleBuffer) -> CGImagePropertyOrientation {

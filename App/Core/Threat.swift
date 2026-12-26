@@ -1,14 +1,29 @@
 import CoreGraphics
+import Foundation
 
 struct Threat { let target: Target; let score: CGFloat }
 
 enum ThreatScorer {
-    /// Puntúa: cercanía a la cruz, acercamiento y permanencia. Congela mientras se dispara.
-    static func rank(_ cands: [Target], cross: CGPoint, frozen: CGRect?, firing: Bool) -> Target? {
-        if firing, let f = frozen, let keep = cands.first(where: { $0.box.intersects(f) }) {
+    private static var lockedAt: CFAbsoluteTime = 0
+    private static var lockedBox: CGRect?
+
+    static func reset() {
+        lockedAt = 0
+        lockedBox = nil
+    }
+
+    /// Puntúa: cercanía a la cruz, acercamiento y permanencia. Una vez elegido no
+    /// se cambia de objetivo en 1,2 s (o hasta que desaparezca): cambiar a mitad
+    /// de ráfaga es peor que tardar.
+    static func rank(_ cands: [Target], cross: CGPoint, firing: Bool) -> Target? {
+        if let lb = lockedBox,
+           CFAbsoluteTimeGetCurrent() - lockedAt < 1.2,
+           let keep = cands.first(where: { $0.box.iou(lb) > 0.15 }) {
             return keep
         }
-        let scored = cands.map { t -> Threat in
+
+        let pool = resolveOverlaps(cands)
+        let scored = pool.map { t -> Threat in
             let d = hypot(t.box.midX - cross.x, t.box.midY - cross.y)
             let approach = max(0, -t.vy) * 3          // sube en pantalla = se acerca
             let size = t.box.height * 2
@@ -17,6 +32,23 @@ enum ThreatScorer {
             let score: CGFloat = near + approach + size + conf
             return Threat(target: t, score: score)
         }
-        return scored.max { $0.score < $1.score }?.target
+        let best = scored.max { $0.score < $1.score }?.target
+        lockedBox = best?.box
+        lockedAt = CFAbsoluteTimeGetCurrent()
+        return best
+    }
+
+    /// Dos cajas que se solapan más del 40 %: gana la de ancla más alta (maxY),
+    /// que suele ser el enemigo de delante.
+    private static func resolveOverlaps(_ c: [Target]) -> [Target] {
+        var out: [Target] = []
+        for t in c {
+            if let i = out.firstIndex(where: { $0.box.iou(t.box) > 0.4 }) {
+                if t.box.maxY > out[i].box.maxY { out[i] = t }
+            } else {
+                out.append(t)
+            }
+        }
+        return out
     }
 }

@@ -10,11 +10,16 @@ final class AimSolver {
 
     private(set) var lastErrDeg: Double = 99
 
+    private let pan = PanStabilizer()
+    private var lastPan: Double = 0
+
     private init() {}
 
     func update(target: Target?, firing: Bool, strength: Double) {
         guard let t = target else {
             lastErrDeg = 99
+            pan.reset()
+            lastPan = 0
             Seeker.shared.silence()
             return
         }
@@ -24,25 +29,44 @@ final class AimSolver {
         var dx = b.midX - cross.x
         var dy = b.midY - cross.y
 
+        // Adelanto por latencia medida, no constante.
+        let lead = CGFloat(Latency.median + 0.02)
+        dx += t.vx * lead
+        dy += t.vy * lead
+
+        // Retroceso aprendido mientras se dispara.
         if firing {
             dx *= 1.15
             let start = FireDetector.shared.burstStart
             let elapsed = start > 0 ? CFAbsoluteTimeGetCurrent() - start : 0
-            // El modelo de retroceso está en píxeles del frame; aquí se pasa a normalizado.
             dy += CGFloat(RecoilModel.shared.bias(bucketTime: elapsed, elapsed: elapsed)) / CGFloat(K.fh)
         }
 
-        let err = hypot(dx, dy) * (CGFloat(Detector.shared.hFov) / max(b.width, 0.001))
+        // Con mira telescópica el FOV cae a ~20° y la amplitud baja un 40 %.
+        let scope = ScopeDetector.shared.update(Detector.shared.lastFrame)
+        let hFov = scope ? 20.0 : Detector.shared.hFov
+
+        let err = hypot(dx, dy) * (CGFloat(hFov) / max(b.width, 0.001))
         lastErrDeg = Double(err)
         FireDetector.shared.trackRecoil(anchorY: b.midY * CGFloat(K.fh))
 
-        let n = Seeker.normalize(lastErrDeg)
-        // El paneo se satura en el borde del FOV.
+        // Por debajo de 5 px de alto: menos amplitud (mejor callar que mentir).
+        var n = Seeker.normalize(lastErrDeg)
+        if scope { n *= 0.6 }
+        if b.height * CGFloat(K.fh) < 5 { n *= 0.7 }
+
+        // Paneo con histéresis: el lado cambia a los 3 frames o si el error supera
+        // 1,5°, y durante el burst se congela. El cambio se avisa con dos pulsos.
         let halfFov = max(CGFloat(Settings.shared.fovDp) * UIScreen.main.scale / CGFloat(K.fw), 0.01)
-        Seeker.shared.update(norm: n, pan: Double(dx / halfFov), active: true)
+        pan.lock(firing)
+        let out = pan.filter(Double(dx / halfFov), jump: lastErrDeg > 1.5)
+        if out != lastPan, lastPan != 0 { Feedback.shared.doublePulse() }
+        lastPan = out
+
+        Seeker.shared.update(norm: n, pan: out, active: true)
         if n > 0.55 {
             let s = max(0.1, min(1.0, strength))
-            Haptics.shared.pulse(Float(n * s))
+            Feedback.shared.pulse(Float(n * s))
         }
     }
 }

@@ -18,6 +18,8 @@ final class MatchDetector {
     private var sinceFlip: CFAbsoluteTime = 0
     private var n = 0
     var onChange: ((MatchState) -> Void)?
+    /// Huella del minimapa: identifica el mapa para sus presets de umbrales.
+    private(set) var mapHash: UInt32?
 
     private init() {}
 
@@ -39,7 +41,10 @@ final class MatchDetector {
         landscape = UIScreen.main.bounds.width > UIScreen.main.bounds.height
         hud = hudVariance(pb)
         motion = motionEnergy(pb)
-        if n % 9 == 0 { ammo = ammoDigits(pb) }
+        if n % 9 == 0 {
+            ammo = ammoDigits(pb)
+            mapHash = fingerprint(pb)
+        }
 
         score = (ammo ? 0.45 : 0) + (hud ? 0.25 : 0) + (motion ? 0.20 : 0) + (landscape ? 0.10 : 0)
         debounce()
@@ -65,6 +70,18 @@ final class MatchDetector {
     private func notify() {
         let s = state
         DispatchQueue.main.async { [weak self] in self?.onChange?(s) }
+    }
+
+    /// Hash del minimapa (FNV-1a sobre una rejilla de brillo): el mismo mapa da
+    /// la misma huella y sirve para guardar sus umbrales.
+    private func fingerprint(_ pb: CVPixelBuffer) -> UInt32? {
+        let r = CGRect(x: 0.015, y: 0.70, width: 0.14, height: 0.22)
+        var vals: [UInt8] = []
+        sample(pb, r) { vals.append(UInt8(clamping: Int($0 / 16))) }
+        guard vals.count >= 64 else { return nil }
+        var h: UInt32 = 2166136261
+        for v in vals.prefix(256) { h = (h ^ UInt32(v)) &* 16777619 }
+        return h
     }
 
     /// Rejilla del minimapa: esquina superior izquierda en coords Vision

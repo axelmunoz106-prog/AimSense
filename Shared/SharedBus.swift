@@ -2,7 +2,8 @@ import Foundation
 import CoreVideo
 import Darwin
 
-/// Cabecera del bus: qué slot está publicado y en qué momento.
+/// Cabecera del bus: qué slot está publicado, la secuencia (seqlock: impar
+/// mientras se escribe, par cuando el frame está completo) y la marca de tiempo.
 struct BusHeader {
     var slot: Int32 = 0
     var seq: UInt32 = 0
@@ -11,7 +12,8 @@ struct BusHeader {
 }
 
 /// Memoria compartida entre la app y la extensión de difusión (mmap sobre un
-/// archivo del App Group). La extensión deja ahí cada frame y la app lo lee.
+/// archivo del App Group). Tres ranuras: el escritor nunca pisa la que el lector
+/// está usando. El contador de secuencia descarta frames a medio escribir.
 final class SharedBus {
     static let shared = SharedBus()
 
@@ -63,12 +65,38 @@ final class SharedBus {
         return base.advanced(by: K.headerSize + i * K.fbytes)
     }
 
-    /// Publica un slot ya escrito para que lo lea la app.
-    func publish(slot i: Int) {
-        guard let h = header else { return }
+    // MARK: - Seqlock
+
+    /// Abre la sección crítica de escritura: la secuencia queda impar.
+    func beginWrite(slot i: Int) -> UnsafeMutableRawPointer? {
+        guard let h = header, let p = mutableSlot(i) else { return nil }
+        h.pointee.seq = h.pointee.seq &+ 1
         h.pointee.slot = Int32(i)
+        return p
+    }
+
+    /// Cierra la sección crítica (secuencia par) y pone la marca de tiempo.
+    func endWrite() {
+        guard let h = header else { return }
         h.pointee.ts = CFAbsoluteTimeGetCurrent()
         h.pointee.seq = h.pointee.seq &+ 1
+    }
+
+    /// Copia el slot publicado si la secuencia no cambió durante la copia.
+    func read(into dst: UnsafeMutableRawPointer, rowBytes: Int) -> Bool {
+        guard let h = header else { return false }
+        let s1 = h.pointee.seq
+        guard s1 & 1 == 0 else { return false }          // se está escribiendo
+        guard let src = slot(Int(h.pointee.slot)) else { return false }
+        let row = K.fw * 4
+        if rowBytes == row {
+            memcpy(dst, src, K.fbytes)
+        } else {
+            for y in 0..<K.fh {
+                memcpy(dst.advanced(by: y * rowBytes), src.advanced(by: y * row), row)
+            }
+        }
+        return h.pointee.seq == s1
     }
 
     /// CVPixelBuffer de un bloque de bytes ya copiado (para la vista de depuración).

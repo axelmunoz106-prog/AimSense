@@ -1,9 +1,13 @@
 import Foundation
 import Combine
 
-enum ArmState: Equatable { case idle, waitingGame, armed }
+enum ArmState: Equatable {
+    case idle, preflight, needBroadcast, launching, waitingGame, testing, armed, failed
+}
 
-/// Máquina de estados del armado: arma (espera a la partida) → asiste → suelta.
+/// Capa de control: idle → preflight → needBroadcast → launching → waitingGame
+/// → testing → armed, y failed con motivo. El botón no activa nada hasta que el
+/// preflight pasa.
 final class ArmController: ObservableObject {
     static let shared = ArmController()
 
@@ -11,22 +15,36 @@ final class ArmController: ObservableObject {
     @Published private(set) var note: String = ""
 
     private var timer: Timer?
+    private var since: CFAbsoluteTime = 0
+    private var testStartFrames: UInt64 = 0
+    private var outSince: CFAbsoluteTime = 0
 
     private init() {}
 
-    /// Arma: abre CODM si está instalado y espera a que haya partida.
     func arm() {
-        guard state == .idle else { return }
-        note = "Esperando partida…"
-        state = .waitingGame
+        guard state == .idle || state == .failed else { return }
+        state = .preflight
+        note = "Comprobando…"
+
+        Haptics.shared.start()
+        Seeker.shared.start()
+        Detector.shared.refreshFov()
+
+        guard SharedBus.shared.header != nil else { fail("App Group sin acceso"); return }
+        guard CODM.isInstalled else { fail("CODM no está instalado"); return }
 
         AssistEngine.shared.start()
-        if CODM.isInstalled { CODM.open() }
+        outSince = 0
 
         MatchDetector.shared.onChange = { [weak self] s in
             guard let self = self else { return }
-            if s == .inMatch, self.state == .waitingGame || self.state == .idle { self.startTest() }
-            if s == .out, self.state == .armed { self.disarm("saliste de la partida") }
+            if s == .inMatch {
+                self.outSince = 0
+                if self.state == .waitingGame { self.startTest() }
+            }
+            if s == .out, self.state == .armed, self.outSince == 0 {
+                self.outSince = CFAbsoluteTimeGetCurrent()
+            }
         }
         // Si al lanzar el juego ya hay partida en curso, la primera detección la coge el onChange.
         if MatchDetector.shared.state == .inMatch { startTest() }
@@ -35,39 +53,88 @@ final class ArmController: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             self?.tick()
         }
+        tick()
     }
 
-    /// Con la partida ya en curso: empieza a asistir.
+    /// Autodiagnóstico de 6 s: durante ese tiempo el pipeline tiene que respirar
+    /// (frames y latencia). Si algo no llega, desarma y dice qué.
     func startTest() {
         guard state != .armed else { return }
-        state = .armed
-        note = "En partida"
-        Haptics.shared.start()
-        Seeker.shared.start()
+        state = .testing
+        since = CFAbsoluteTimeGetCurrent()
+        testStartFrames = Diag.shared.frames
+        note = "Autodiagnóstico…"
     }
 
-    /// Suelta el asistente y dice por qué.
     func disarm(_ reason: String) {
         guard state != .idle else { return }
         timer?.invalidate()
         timer = nil
+        if let h = MatchDetector.shared.mapHash {
+            MapPresets.shared.save(Settings.shared.colorConfig, h)
+        }
         state = .idle
         note = reason
+        outSince = 0
         MatchDetector.shared.onChange = nil
         MatchDetector.shared.reset()
         AssistEngine.shared.stop()
         if Settings.shared.armed { Settings.shared.armed = false }
     }
 
+    private func fail(_ why: String) {
+        timer?.invalidate()
+        timer = nil
+        state = .idle
+        note = why
+        outSince = 0
+        MatchDetector.shared.onChange = nil
+        AssistEngine.shared.stop()
+        if Settings.shared.armed { Settings.shared.armed = false }
+    }
+
     private func tick() {
         switch state {
-        case .idle:
+        case .idle, .failed:
             break
+        case .preflight, .needBroadcast:
+            if SharedBus.shared.writerActive {
+                state = .launching
+                note = "Abriendo CODM…"
+                since = CFAbsoluteTimeGetCurrent()
+                CODM.open()
+            } else {
+                state = .needBroadcast
+                note = "Inicia la difusión"
+            }
+        case .launching:
+            if FrontmostApp.bundleID == nil || FrontmostApp.isCODM {
+                state = .waitingGame
+                note = "Esperando partida…"
+            } else if CFAbsoluteTimeGetCurrent() - since > 10 {
+                fail("CODM no pasa al frente")
+            }
         case .waitingGame:
-            if GameLink.isFrontmost(framesFresh: Diag.shared.stale < 1.5),
-               MatchDetector.shared.state == .inMatch { startTest() }
+            break
+        case .testing:
+            if CFAbsoluteTimeGetCurrent() - since >= 6 {
+                let frames = Diag.shared.frames - testStartFrames
+                if frames < 20 || Diag.shared.stale > 1.0 {
+                    fail("no llegan frames (\(frames))")
+                } else {
+                    state = .armed
+                    note = "En partida"
+                    // Si este mapa ya se calibró, se aplican sus umbrales.
+                    if let h = MatchDetector.shared.mapHash,
+                       let c = MapPresets.shared.load(h) {
+                        Settings.shared.colorConfig = c
+                    }
+                }
+            }
         case .armed:
-            if MatchDetector.shared.state == .out { disarm("saliste de la partida") }
+            if outSince > 0, CFAbsoluteTimeGetCurrent() - outSince > 30 {
+                disarm("30 s fuera del juego")
+            }
         }
     }
 }

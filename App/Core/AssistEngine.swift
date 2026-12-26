@@ -1,15 +1,13 @@
 import Foundation
 import CoreGraphics
 
-/// Bucle de la app: lee el último frame publicado en el bus y lo pasa por el
-/// pipeline (diagnóstico, partida, fuego, detector, apuntado) en ese orden.
+/// Lado host del pipeline: pide el siguiente frame íntegro al bus y lo pasa por
+/// partida, fuego, detector y apuntado, en ese orden.
 final class AssistEngine {
     static let shared = AssistEngine()
 
     private let queue = DispatchQueue(label: "com.tudominio.aimsense.engine", qos: .userInitiated)
     private var timer: DispatchSourceTimer?
-    private var buf = [UInt8](repeating: 0, count: K.fbytes)
-    private var lastSeq: UInt32 = .max
 
     var running: Bool { timer != nil }
 
@@ -20,7 +18,7 @@ final class AssistEngine {
         BackgroundKeeper.shared.start()
         Haptics.shared.start()
         Seeker.shared.start()
-        lastSeq = .max
+        FrameConsumer.shared.reset()
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now(), repeating: .milliseconds(33))
         t.setEventHandler { [weak self] in self?.step() }
@@ -33,40 +31,33 @@ final class AssistEngine {
         timer = nil
         Tracker.shared.reset()
         FireDetector.shared.reset()
+        Persistence.shared.reset()
+        PlateText.shared.reset()
+        ScopeDetector.shared.reset()
         Seeker.shared.silence()
         Diag.shared.firing = false
         BackgroundKeeper.shared.stop()
     }
 
     private func step() {
-        guard ArmController.shared.state != .idle else { return }
-        guard let h = SharedBus.shared.header else { return }
+        let st = ArmController.shared.state
+        guard st != .idle, st != .failed else { return }
+        guard let pb = FrameConsumer.shared.next() else { return }
 
-        let now = CFAbsoluteTimeGetCurrent()
-        let seq = h.pointee.seq
-        let ts = h.pointee.ts
-
-        // Si la difusión no está publicando, no hay nada que analizar.
-        guard now - ts < 0.5 else {
-            Tracker.shared.reset()
-            Seeker.shared.silence()
-            lastSeq = .max
-            return
-        }
-        guard seq != lastSeq else { return }
-        lastSeq = seq
-
-        guard let src = SharedBus.shared.slot(Int(h.pointee.slot)) else { return }
-        buf.withUnsafeMutableBytes { memcpy($0.baseAddress, src, K.fbytes) }
-
-        let pb = SharedBus.shared.buffer(buf)
         Diag.shared.frame()
         MatchDetector.shared.feed(pb)
         FireDetector.shared.inspect(pb)
         Detector.shared.submit(pb)
 
+        // Latencia real del pipeline: de publicar el frame a tenerlo detectado.
+        if let ts = SharedBus.shared.header?.pointee.ts, ts > 0 {
+            let ms = (CFAbsoluteTimeGetCurrent() - ts) * 1000
+            Diag.shared.noteLatency(ms)
+            Latency.shared.push(ms)
+        }
+
         // Solo se guía en partida y con CODM al frente.
-        guard ArmController.shared.state == .armed else {
+        guard st == .armed else {
             Seeker.shared.silence()
             return
         }

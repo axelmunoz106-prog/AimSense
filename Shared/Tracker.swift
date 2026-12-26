@@ -12,6 +12,7 @@ final class Tracker {
     private var vx: CGFloat = 0
     private var vy: CGFloat = 0
     private var kx = Kalman1D(), ky = Kalman1D()
+    private var flips: [CFAbsoluteTime] = []
 
     private init() {}
 
@@ -26,6 +27,8 @@ final class Tracker {
         cur = nil
         vx = 0; vy = 0
         kx.reset(0.5); ky.reset(0.5)
+        flips = []
+        ThreatScorer.reset()
     }
 
     /// Recibe las cajas de un frame. Las cajas ya vienen normalizadas (0...1 y con
@@ -37,9 +40,9 @@ final class Tracker {
         let dt = lastTime > 0 ? min(0.25, max(1.0 / 240.0, now - lastTime)) : 1.0 / 30.0
         lastTime = now
 
-        let best = ThreatScorer.rank(found, cross: Detector.shared.cross,
-                                     frozen: cur?.box,
+        var best = ThreatScorer.rank(found, cross: Detector.shared.cross,
                                      firing: FireDetector.shared.isFiring)
+        if let merged = mergedIfFlapping(found, best: best, now: now) { best = merged }
 
         if let b = best {
             let nx = kx.step(Double(b.box.midX), dt: dt)
@@ -63,5 +66,21 @@ final class Tracker {
             vx = 0; vy = 0
         }
         snap = Snap(target: cur, vel: CGVector(dx: vx, dy: vy))
+    }
+
+    /// Si el objetivo cambia más de dos veces en 0,5 s (dos enemigos pegados), se
+    /// promedian las dos cajas en una ancha: es más útil que oscilar.
+    private func mergedIfFlapping(_ found: [Target], best: Target?, now: CFAbsoluteTime) -> Target? {
+        guard let b = best else { return nil }
+        if let c = cur {
+            let d = hypot(b.box.midX - c.box.midX, b.box.midY - c.box.midY)
+            if d > 0.08 { flips.append(now) }
+        }
+        flips.removeAll { now - $0 > 0.5 }
+        guard flips.count > 2, found.count >= 2 else { return nil }
+        let top = found.sorted { $0.score > $1.score }
+        var t = top[0]
+        t.box = top[0].box.union(top[1].box)
+        return t
     }
 }

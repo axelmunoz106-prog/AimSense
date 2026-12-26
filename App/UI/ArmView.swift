@@ -15,8 +15,13 @@ struct ArmView: View {
     private var armStateText: String {
         switch arm.state {
         case .idle: return "en espera"
+        case .preflight: return "comprobando"
+        case .needBroadcast: return "falta difusión"
+        case .launching: return "abriendo CODM"
         case .waitingGame: return "esperando partida"
+        case .testing: return "autodiagnóstico"
         case .armed: return "EN PARTIDA"
+        case .failed: return "error"
         }
     }
 
@@ -69,6 +74,9 @@ struct ArmView: View {
                     LabeledContent("Fuego", value: diag.firing ? "sí" : "no")
                     LabeledContent("Modo", value: Detector.shared.modelReady ? "modelo" : "color")
                     LabeledContent("Detector", value: String(format: "%.1f ms", diag.ms))
+                    LabeledContent("Latencia", value: String(format: "%.0f ms", diag.latency))
+                    LabeledContent("Detecciones", value: "\(diag.hits)")
+                    LabeledContent("Pulsos", value: "\(diag.pulses)")
                     LabeledContent("FPS", value: String(format: "%.0f", diag.fps))
                     LabeledContent("Frames", value: "\(diag.frames)")
                 }
