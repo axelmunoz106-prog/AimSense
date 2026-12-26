@@ -41,6 +41,8 @@ jobs:
           python3 -m pip install --quiet --user coremltools numpy >> model.log 2>&1 \
             || python3 -m pip install --quiet --break-system-packages coremltools numpy >> model.log 2>&1
           python3 tools/make_head.py >> model.log 2>&1
+          rm -rf build/modelcheck
+          xcrun coremlcompiler compile App/AimSenseHead.mlmodel build/modelcheck >> model.log 2>&1
           ls -l App/AimSenseHead.mlmodel >> model.log 2>&1 || true
           cat model.log
           test -f App/AimSenseHead.mlmodel
