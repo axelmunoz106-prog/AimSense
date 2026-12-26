@@ -4,8 +4,8 @@ import Foundation
 enum GameLink {
     static func isFrontmost(framesFresh: Bool) -> Bool {
         guard framesFresh else { return false }
-        if let front = FrontmostApp.bundleID { return front == CODM.bundleID }
-        // En el simulador SpringBoard no da dato: no se bloquea.
+        if let front = FrontmostApp.bundleID, let id = CODM.bundleID { return front == id }
+        // Sin dato de SpringBoard o de LaunchServices no se bloquea.
         return true
     }
 }

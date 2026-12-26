@@ -31,7 +31,6 @@ final class ArmController: ObservableObject {
         Detector.shared.refreshFov()
 
         guard SharedBus.shared.header != nil else { fail("App Group sin acceso"); return }
-        guard CODM.isInstalled else { fail("CODM no está instalado"); return }
 
         AssistEngine.shared.start()
         outSince = 0
@@ -108,11 +107,15 @@ final class ArmController: ObservableObject {
                 note = "Inicia la difusión"
             }
         case .launching:
-            if FrontmostApp.bundleID == nil || FrontmostApp.isCODM {
+            let front = FrontmostApp.bundleID
+            if front == nil || front == CODM.bundleID {
                 state = .waitingGame
                 note = "Esperando partida…"
             } else if CFAbsoluteTimeGetCurrent() - since > 10 {
-                fail("CODM no pasa al frente")
+                // LaunchServices puede no dejarnos abrirlo: no es motivo para
+                // desarmar, se espera a que lo abras a mano.
+                state = .waitingGame
+                note = "Esperando partida (abre CODM a mano)"
             }
         case .waitingGame:
             break

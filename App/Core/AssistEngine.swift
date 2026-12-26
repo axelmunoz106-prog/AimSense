@@ -75,7 +75,7 @@ final class AssistEngine {
             Seeker.shared.silence()
             return
         }
-        if let front = FrontmostApp.bundleID, front != CODM.bundleID {
+        if let front = FrontmostApp.bundleID, let id = CODM.bundleID, front != id {
             Tracker.shared.reset()
             Seeker.shared.silence()
             return

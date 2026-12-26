@@ -118,6 +118,7 @@ struct ArmView: View {
                 }
             }
             .task {
+                CODM.refresh()
                 codmInstalled = CODM.isInstalled
                 while !Task.isCancelled {
                     broadcasting = SharedBus.shared.writerActive
