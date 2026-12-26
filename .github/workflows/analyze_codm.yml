@@ -29,8 +29,10 @@ jobs:
           if [ -z "$URL" ]; then
             URL="https://store-na-phx-3.gofile.io/download/web/649d939f-46f0-4e38-86b7-0bdb42567fc3/com.activision.callofduty.shooter-1.0.59-Decrypted.ipa"
           fi
+          TOKEN="$GOFILE_TOKEN"
+          [ -n "$TOKEN" ] || TOKEN=4WrGlMcVQfHMl6u2MAsvk34P8ek05LFx
           echo "Descargando $URL"
-          curl -fL --retry 3 --retry-delay 5 -H "Cookie: accountToken=${{GOFILE_TOKEN:-4WrGlMcVQfHMl6u2MAsvk34P8ek05LFx}" \
+          curl -fL --retry 3 --retry-delay 5 -H "Cookie: accountToken=$TOKEN" \
             -o ipa/codm.ipa "$URL"
           ls -lh ipa/codm.ipa
           head -c 2 ipa/codm.ipa | od -c | head -1
