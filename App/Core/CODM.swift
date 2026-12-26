@@ -60,6 +60,15 @@ enum CODM {
                 return true
             }
         }
+        // Último recurso: los esquemas URL que declara el CODM real en su
+        // Info.plist (cod:// y codm://): LaunchServices lo abre igual que su icono.
+        for scheme in ["cod://", "codm://"] {
+            guard let url = URL(string: scheme) else { continue }
+            if openURL(ws, url) {
+                Log.i("codm", "abierto por esquema \(scheme)")
+                return true
+            }
+        }
         return false
     }
 
@@ -114,6 +123,14 @@ enum CODM {
             }
         }
         return out
+    }
+
+    private static func openURL(_ ws: AnyObject, _ url: URL) -> Bool {
+        let sel = NSSelectorFromString("openURL:")
+        guard let m = class_getInstanceMethod(type(of: ws), sel) else { return false }
+        typealias Fn = @convention(c) (AnyObject, Selector, NSURL) -> Bool
+        let fn = unsafeBitCast(method_getImplementation(m), to: Fn.self)
+        return fn(ws, sel, url as NSURL)
     }
 
     private static func bool(_ ws: AnyObject, _ name: String, _ arg: NSString?) -> Bool? {
