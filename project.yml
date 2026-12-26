@@ -26,6 +26,9 @@ targets:
       path: App/App.entitlements
       properties:
         com.apple.security.application-groups: [group.com.tudominio.aimsense]
+        com.apple.private.security.storage.AppDataContainers: true
+        com.apple.security.exception.files.absolute-path.read-only:
+          - /private/var/mobile/Containers/Data/Application/
     dependencies:
       - target: Broadcast
         embed: true

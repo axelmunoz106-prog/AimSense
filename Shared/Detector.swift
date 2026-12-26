@@ -26,6 +26,7 @@ final class Detector {
     private var frameCount = 0
     private var cachedCfg = ColorConfig()
     private var cfgAge = 999
+    private var detectMs: Double = 0
 
     func refreshFov() {
         if let f = ContainerSens.hFov() { hFov = f }
@@ -109,8 +110,8 @@ final class Detector {
 
         // Confirmación por texto: una placa real tiene nombre. Solo en cajas
         // grandes (a 60 m la placa son 4 px y el OCR no lee: no se descarta por
-        // eso), y como mucho dos OCR por frame.
-        if !found.isEmpty, Settings.shared.plateOCR {
+        // eso), como mucho dos OCR por frame, y solo si el detector va holgado.
+        if !found.isEmpty, Settings.shared.plateOCR, detectMs < 22 {
             let ranked = found.sorted { $0.score > $1.score }
             var kept: [Target] = []
             for (i, t) in ranked.enumerated() {
@@ -123,6 +124,7 @@ final class Detector {
         if !found.isEmpty { Diag.shared.hit() }
 
         Diag.shared.ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
+        detectMs += (Diag.shared.ms - detectMs) * 0.25
         lastFrame = pb
         cross = Crosshair.find(pb) ?? CGPoint(x: 0.5, y: 0.5)
         Tracker.shared.ingest(found, frameW: w, frameH: h)
