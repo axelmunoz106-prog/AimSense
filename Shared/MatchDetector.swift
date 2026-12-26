@@ -38,12 +38,12 @@ final class MatchDetector {
         n &+= 1
         guard n % 3 == 0 else { return }
 
-        // La extensión deja en la cabecera del bus si el frame va apaisado (el
-        // juego es horizontal en partida). Sin bus se usa la pantalla de la app.
+        // La extensión deja si el frame va apaisado (el juego es horizontal en
+        // partida): en el bus o en la cabecera TCP del respaldo.
         if let head = SharedBus.shared.header {
             landscape = head.pointee.landscape != 0
         } else {
-            landscape = UIScreen.main.bounds.width > UIScreen.main.bounds.height
+            landscape = LoopbackClient.shared.lastLandscape
         }
         hud = hudVariance(pb)
         motion = motionEnergy(pb)

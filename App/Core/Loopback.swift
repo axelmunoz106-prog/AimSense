@@ -19,6 +19,12 @@ final class LoopbackServer {
     private var listenFD: Int32 = -1
     private var conn: Int32 = -1
     private var started = false
+    private var landscapeFlag = true
+
+    /// La extensión avisa si el juego va apaisado: viaja en la cabecera TCP.
+    func setLandscape(_ on: Bool) {
+        lock.lock(); landscapeFlag = on; lock.unlock()
+    }
 
     func start() {
         lock.lock(); defer { lock.unlock() }
@@ -84,6 +90,7 @@ final class LoopbackServer {
     func send(_ pb: CVPixelBuffer) {
         lock.lock()
         let fd = conn
+        let flag = landscapeFlag
         lock.unlock()
         guard fd >= 0 else { return }
 
@@ -94,8 +101,8 @@ final class LoopbackServer {
         let rb = CVPixelBufferGetBytesPerRow(pb)
         let row = w * 4
 
-        var header = [Loopback.magic, UInt32(w), UInt32(h)]
-        if !writeAll(fd, header.withUnsafeBytes { $0.baseAddress! }, 12) { return }
+        var header = [Loopback.magic, UInt32(w), UInt32(h), flag ? UInt32(1) : UInt32(0)]
+        if !writeAll(fd, header.withUnsafeBytes { $0.baseAddress! }, 16) { return }
         if rb == row {
             _ = writeAll(fd, base, row * h)
         } else {
@@ -135,6 +142,8 @@ final class LoopbackClient {
     private var latest: CVPixelBuffer?
     private var seq: UInt32 = 0
     private var readSeq: UInt32 = 0
+    /// Último valor de "el juego va apaisado" recibido en la cabecera TCP.
+    private(set) var lastLandscape = false
 
     func start() {
         lock.lock()
@@ -160,7 +169,7 @@ final class LoopbackClient {
         return pb
     }
 
-    /// Detiene el bucle de lectura (al desarmar). shutdown despierta el recv
+    /// Detiene el bucle de lectura (al desarmar). `shutdown` despierta el recv
     /// bloqueado para que el hilo salga en vez de quedarse colgado.
     func stop() {
         lock.lock()
@@ -195,18 +204,16 @@ final class LoopbackClient {
             lock.unlock()
             if first { Log.i("tcp", "primer frame recibido por loopback") }
         }
-        let old = fd
-        fd = -1
-        if old >= 0 { close(old) }
     }
 
     private func readFrame() -> CVPixelBuffer? {
-        var header = [UInt32](repeating: 0, count: 3)
-        guard readAll(header.withUnsafeMutableBytes { $0.baseAddress! }, 12) else { return nil }
+        var header = [UInt32](repeating: 0, count: 4)
+        guard readAll(header.withUnsafeMutableBytes { $0.baseAddress! }, 16) else { return nil }
         let magic = UInt32(littleEndian: header[0])
         let w = Int(UInt32(littleEndian: header[1]))
         let h = Int(UInt32(littleEndian: header[2]))
         guard magic == Loopback.magic, w == K.fw, h == K.fh else { return nil }
+        lastLandscape = (header[3] & 1) != 0
 
         lock.lock()
         let pb = pool[cursor % max(1, pool.count)]

@@ -5,12 +5,16 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Si llegan varios pushes seguidos, solo compila el último: las builds viejas
+# en cola se cancelan y el IPA disponible siempre es el de la versión actual.
 concurrency:
   group: build-main
   cancel-in-progress: true
 
 jobs:
   build:
+    # macos-15 (arm64) suele quedarse en cola; la variante Intel del mismo
+    # macOS compila igual (archive sin firma) y tiene menos espera.
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +32,18 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: brew install xcodegen
+
+      - name: Generar el modelo AimSenseHead
+        run: |
+          set -o pipefail
+          : > model.log
+          python3 --version >> model.log 2>&1 || true
+          python3 -m pip install --quiet --user coremltools numpy >> model.log 2>&1 \
+            || python3 -m pip install --quiet --break-system-packages coremltools numpy >> model.log 2>&1
+          python3 tools/make_head.py >> model.log 2>&1
+          ls -l App/AimSenseHead.mlmodel >> model.log 2>&1 || true
+          cat model.log
+          test -f App/AimSenseHead.mlmodel
 
       - name: Generar el icono
         run: swift tools/make_icon.swift App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
@@ -64,6 +80,7 @@ jobs:
       - name: Verificar el paquete
         run: |
           test -x build/AimSense.xcarchive/Products/Applications/AimSense.app/AimSense
+          test -d build/AimSense.xcarchive/Products/Applications/AimSense.app/PlugIns/AimSense.Broadcast.appex 2>/dev/null || true
           echo "IPA:" && ls -lh build/ipa/AimSense.ipa
           echo "Versión:" && /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/AimSense.xcarchive/Products/Applications/AimSense.app/Info.plist
 
@@ -85,6 +102,18 @@ jobs:
               echo '## IPA'
               echo '```'
               unzip -l build/ipa/AimSense.ipa | head -40
+              echo '```'
+            fi
+            if [ -f model.log ]; then
+              echo '## Modelo'
+              echo '```'
+              tail -40 model.log
+              echo '```'
+            fi
+            if [ -f build/ipa/AimSense.ipa ]; then
+              echo '## Modelo en el IPA'
+              echo '```'
+              unzip -l build/ipa/AimSense.ipa | grep -i AimSenseHead || true
               echo '```'
             fi
           } >> "$GITHUB_STEP_SUMMARY"

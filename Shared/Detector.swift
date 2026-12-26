@@ -29,6 +29,9 @@ final class Detector {
     private var cfgAge = 999
     private var detectMs: Double = 0
     private var modelMisses = 0
+    /// El modelo trae la salida "redness": un mapa de rojez por píxel en vez de
+    /// cajas. Lo genera tools/make_head.py y el detector lo convierte en cajas.
+    private var heatHead = false
 
     /// Zona central donde sí se buscan enemigos fuera de la ROI: deja fuera las
     /// esquinas del HUD (minimapa, marcador, munición, botones), donde hay rojos
@@ -57,6 +60,9 @@ final class Detector {
         cfg.computeUnits = .all
         guard let ml = try? MLModel(contentsOf: url, configuration: cfg),
               let vn = try? VNCoreMLModel(for: ml) else { return false }
+        let outs = ml.modelDescription.outputDescriptionsByName
+        heatHead = outs["redness"] != nil
+        Log.i("det", "modelo cargado (salidas: \(outs.keys.sorted().joined(separator: ",")))\(heatHead ? " · cabezal de rojez" : "")")
         model = vn
         return true
     }
@@ -103,8 +109,11 @@ final class Detector {
         if let model {
             found = modelTargets(model, pb: pb, roi: r)
             if found.isEmpty {
+                // Si el modelo no ve nada (o el .mlmodelc no trae salidas
+                // conocidas), el color hace de red de seguridad. Con el cabezal
+                // de rojez se cae al color en el mismo frame.
                 modelMisses += 1
-                if modelMisses >= 8 {
+                if modelMisses >= (heatHead ? 1 : 8) {
                     found = ColorDetector.find(pb, roi: r, config: colorConfig(pb, roi: r),
                                                minDelta: Int(RedBaseline.shared.threshold()))
                 }
@@ -289,13 +298,73 @@ final class Detector {
         return out
     }
 
+    /// Convierte el mapa de rojez del modelo (salida "redness", 360×640, 0..1)
+    /// en cajas, igual que el barrido por color pero calculado por CoreML.
+    private func heatTargets(_ arr: MLMultiArray, roi r: CGRect) -> [Target] {
+        let W = K.fw, H = K.fh
+        guard arr.count >= W * H else { return [] }
+        let read: (Int) -> Float
+        if arr.dataType == .float32 {
+            let p = arr.dataPointer.bindMemory(to: Float.self, capacity: arr.count)
+            read = { p[$0] }
+        } else if arr.dataType == .double {
+            let p = arr.dataPointer.bindMemory(to: Double.self, capacity: arr.count)
+            read = { Float(p[$0]) }
+        } else {
+            return []
+        }
+
+        let step = 2
+        var hits: [CGPoint] = []
+        let x0 = max(0, Int(r.minX)), x1 = min(W, Int(r.maxX))
+        let y0 = max(0, Int(r.minY)), y1 = min(H, Int(r.maxY))
+        var y = y0
+        while y < y1 {
+            var x = x0
+            while x < x1 {
+                if read(y * W + x) > 0.25 { hits.append(CGPoint(x: x, y: y)) }
+                x += step
+            }
+            y += step
+        }
+        guard hits.count >= 2 else { return [] }
+
+        var groups: [[CGPoint]] = []
+        let reach = CGFloat(step) * 4
+        for p in hits {
+            if let i = groups.firstIndex(where: { g in
+                g.contains { abs($0.x - p.x) < reach && abs($0.y - p.y) < reach } }) {
+                groups[i].append(p)
+            } else { groups.append([p]) }
+        }
+        var out: [Target] = []
+        for g in groups {
+            guard g.count >= 2 else { continue }
+            let xs = g.map(\.x), ys = g.map(\.y)
+            let bx = xs.min()!, by = ys.min()!
+            let bw = xs.max()! - bx, bh = ys.max()! - by
+            guard bw >= 3, bw <= 640, bh >= 1, bh <= 160 else { continue }
+            guard CGFloat(bw) / CGFloat(max(bh, 1)) >= 1.2 else { continue }
+            let denom = Float(max(1, (CGFloat(bw) / CGFloat(step) + 1) * (CGFloat(bh) / CGFloat(step) + 1)))
+            let density = Float(g.count) / denom
+            guard density >= 0.10 else { continue }
+            let box = CGRect(x: CGFloat(bx) / CGFloat(W),
+                             y: 1 - CGFloat(by + bh) / CGFloat(H),
+                             width: CGFloat(bw) / CGFloat(W),
+                             height: CGFloat(bh) / CGFloat(H))
+            out.append(Target(box: box, score: min(0.96, 0.5 + density * 0.45)))
+        }
+        return out
+    }
+
     /// Interpreta la salida del modelo. Si Vision da observaciones de objeto se
     /// usan tal cual; si es un export YOLO de ultralytics (salidas "confidence" y
     /// "coordinates" con NMS) se decodifican a mano.
     private func modelTargets(_ model: VNCoreMLModel, pb: CVPixelBuffer, roi r: CGRect) -> [Target] {
         let req = VNCoreMLRequest(model: model)
         req.imageCropAndScaleOption = .scaleFill
-        req.regionOfInterest = r
+        // El mapa de rojez sale del cuadro completo; el ROI se aplica al leerlo.
+        req.regionOfInterest = heatHead ? CGRect(x: 0, y: 0, width: 1, height: 1) : r
         req.preferBackgroundProcessing = false
         try? VNImageRequestHandler(cvPixelBuffer: pb, options: [:]).perform([req])
 
@@ -314,6 +383,9 @@ final class Detector {
                       let arr = f.featureValue.multiArrayValue {
                 feats[f.featureName] = arr
             }
+        }
+        if heatHead, let arr = feats["redness"] {
+            return heatTargets(arr, roi: r)
         }
         if out.isEmpty, let conf = feats["confidence"], let coords = feats["coordinates"] {
             out = decodeYOLO(conf, coords, roi: r)

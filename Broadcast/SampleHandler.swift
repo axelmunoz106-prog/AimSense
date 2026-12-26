@@ -52,8 +52,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
         let w = img.extent.width, h = img.extent.height
         guard w > 0, h > 0 else { return }
         // La orientación ya aplicada dice si el juego va apaisado: es la señal
-        // "horizontal" de la detección de partida.
+        // "horizontal" de la detección de partida (bus y respaldo TCP).
         SharedBus.shared.setLandscape(w > h)
+        LoopbackServer.shared.setLandscape(w > h)
 
         // Encaje tipo "aspect fill": se escala y se centra el recorte.
         let scale = max(CGFloat(K.fw) / w, CGFloat(K.fh) / h)

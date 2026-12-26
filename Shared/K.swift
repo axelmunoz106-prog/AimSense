@@ -4,7 +4,7 @@ import Darwin
 /// Constantes del bus que comparten la app y la extensión de difusión.
 enum K {
     /// Versión visible en pantalla y en el registro de arranque.
-    static let version = "2.0"
+    static let version = "2.1"
 
     /// Grupo de aplicaciones: primero el que diga la firma (entitlements reales),
     /// luego los derivados del bundle id. Si la firma usa otro App ID, se encuentra.
