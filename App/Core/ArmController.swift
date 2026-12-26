@@ -30,8 +30,8 @@ final class ArmController: ObservableObject {
         Seeker.shared.start()
         Detector.shared.refreshFov()
 
-        guard SharedBus.shared.header != nil else { fail("App Group sin acceso"); return }
-
+        // Sin App Group el bus no existe, pero no se desarma por eso: se queda
+        // armado y lo dice. (Con ESign, el grupo tiene que estar en el perfil.)
         AssistEngine.shared.start()
         outSince = 0
 

@@ -73,6 +73,7 @@ struct ArmView: View {
                 }
 
                 Section("Estado") {
+                    LabeledContent("Bus", value: SharedBus.shared.header != nil ? "ok" : "sin App Group")
                     LabeledContent("CODM", value: codmInstalled ? "instalado" : "no encontrado")
                     LabeledContent("CODM al frente", value: codmFront ? "sí" : "no")
                     LabeledContent("Fuego", value: diag.firing ? "sí" : "no")
