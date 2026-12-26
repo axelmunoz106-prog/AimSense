@@ -14,6 +14,9 @@ jobs:
       - name: Instalar XcodeGen
         run: brew install xcodegen
 
+      - name: Generar el icono
+        run: swift tools/make_icon.swift App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+
       - name: Generar el proyecto
         run: xcodegen generate
 
