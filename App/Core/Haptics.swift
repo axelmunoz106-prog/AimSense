@@ -33,7 +33,7 @@ final class Haptics {
                         Log.i("haptics", "motor de nuevo activo")
                     } catch {
                         self.coreActive = false
-                        Log.e("haptics", "no se pudo reiniciar: \(error.localizedDescription)")
+                        Log.w("haptics", "no se pudo reiniciar (normal en segundo plano): \(error.localizedDescription)")
                     }
                 }
             }

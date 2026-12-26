@@ -13,6 +13,7 @@ final class Tracker {
     private var vy: CGFloat = 0
     private var kx = Kalman1D(), ky = Kalman1D()
     private var flips: [CFAbsoluteTime] = []
+    private var lastSeen: CFTimeInterval = 0
 
     private init() {}
 
@@ -28,6 +29,7 @@ final class Tracker {
         vx = 0; vy = 0
         kx.reset(0.5); ky.reset(0.5)
         flips = []
+        lastSeen = 0
         ThreatScorer.reset()
     }
 
@@ -57,6 +59,13 @@ final class Tracker {
                 vx += (dx - vx) * 0.35
                 vy += (dy - vy) * 0.35
             }
+            t.vx = vx
+            t.vy = vy
+            cur = t
+            lastSeen = now
+        } else if var t = cur, now - lastSeen < 0.45 {
+            // Hueco corto de detección: se mantiene el objetivo para que el tono
+            // y el pulso no parpadeen en cada frame sin detección.
             t.vx = vx
             t.vy = vy
             cur = t
