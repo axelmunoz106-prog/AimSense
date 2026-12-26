@@ -5,15 +5,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Si llegan varios pushes seguidos, solo compila el último: las builds viejas
-# en cola se cancelan y el IPA disponible siempre es el de la versión actual.
 concurrency:
   group: build-main
   cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -63,7 +61,6 @@ jobs:
       - name: Verificar el paquete
         run: |
           test -x build/AimSense.xcarchive/Products/Applications/AimSense.app/AimSense
-          test -d build/AimSense.xcarchive/Products/Applications/AimSense.app/PlugIns/AimSense.Broadcast.appex 2>/dev/null || true
           echo "IPA:" && ls -lh build/ipa/AimSense.ipa
           echo "Versión:" && /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/AimSense.xcarchive/Products/Applications/AimSense.app/Info.plist
 
