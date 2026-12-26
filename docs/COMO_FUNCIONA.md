@@ -125,3 +125,5 @@ servicios del sistema, ninguna línea directa, y el juego ni se entera.
 | Sesión de audio con `T.mixWithOthers` | `App/Core/BackgroundKeeper.swift` |
 | Vibración y click | `App/Core/Haptics.swift` |
 | Abrir CODM con LaunchServices | `App/Core/CODM.swift` |
+| App al frente (monitor de SpringBoard) | `App/Core/FrontmostApp.swift` |
+| Detector de fuego por píxeles (flash y munición) | `Shared/FireDetector.swift` |

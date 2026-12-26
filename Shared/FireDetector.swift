@@ -1,0 +1,106 @@
+import Foundation
+import CoreVideo
+import CoreGraphics
+
+struct FireThresholds {
+    var lumMin = 190          // luminancia para contar un píxel como flash
+    var rise = 26             // subida mínima de la media del centro sobre su base
+    var minBright = 4         // píxeles claros mínimos en el centro
+    var hold: Double = 0.30   // cuánto sigue contando como disparo
+    var ammoDrop: Float = 0.015
+}
+
+/// Detector de fuego por píxeles. No hay dato del juego: se mira el flash de la
+/// boca del arma (brillo súbito en el centro) y la caída de brillo en la zona
+/// del contador de munición. Es inferencia y se ajusta a ojo.
+final class FireState {
+    static let shared = FireState()
+
+    /// Zona del contador de munición (normalizada, origen arriba-izquierda).
+    /// Ajústala al HUD: por defecto abajo y algo a la derecha.
+    static let ammoZone = CGRect(x: 0.52, y: 0.62, width: 0.10, height: 0.10)
+
+    var thresholds = FireThresholds()
+
+    private let lock = NSLock()
+    private var base: Double = 0
+    private var lastShot: CFTimeInterval = 0
+    private var ammo: Float = 0.5
+
+    private init() {}
+
+    var isFiring: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return CFAbsoluteTimeGetCurrent() - lastShot < thresholds.hold
+    }
+
+    var ammoEstimate: Float {
+        lock.lock(); defer { lock.unlock() }
+        return ammo
+    }
+
+    func reset() {
+        lock.lock()
+        base = 0
+        lastShot = 0
+        ammo = 0.5
+        lock.unlock()
+    }
+
+    /// Analiza un frame: `center` es la ROI del FOV en píxeles (donde está la mira).
+    @discardableResult
+    func update(_ pb: CVPixelBuffer, center: CGRect) -> Bool {
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let addr = CVPixelBufferGetBaseAddress(pb) else { return isFiring }
+
+        let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
+        let rb = CVPixelBufferGetBytesPerRow(pb)
+        let t = thresholds
+
+        let c = stats(addr, rb, w, h, center, t.lumMin)
+        let az = FireState.ammoZone
+        let a = stats(addr, rb, w, h,
+                      CGRect(x: az.minX * CGFloat(w), y: az.minY * CGFloat(h),
+                             width: az.width * CGFloat(w), height: az.height * CGFloat(h)),
+                      160)
+        let ammoFrac = Float(a.bright) / Float(max(1, a.count))
+
+        let now = CFAbsoluteTimeGetCurrent()
+        lock.lock()
+        defer { lock.unlock() }
+
+        if base == 0 { base = c.mean }
+        var fired = false
+        if c.mean > base + Double(t.rise) && c.bright >= t.minBright {
+            fired = true
+        } else {
+            base += (c.mean - base) * 0.08        // la base sigue la luz ambiente
+        }
+        if ammoFrac < ammo - t.ammoDrop { fired = true }
+        ammo += (ammoFrac - ammo) * 0.20
+        if fired { lastShot = now }
+        return now - lastShot < t.hold
+    }
+
+    private func stats(_ addr: UnsafeMutableRawPointer, _ rb: Int, _ w: Int, _ h: Int,
+                       _ roi: CGRect, _ lumMin: Int) -> (mean: Double, bright: Int, count: Int) {
+        var sum = 0.0, n = 0, bright = 0
+        var y = max(0, Int(roi.minY))
+        let yMax = min(h, Int(roi.maxY))
+        while y < yMax {
+            var x = max(0, Int(roi.minX))
+            let xMax = min(w, Int(roi.maxX))
+            while x < xMax {
+                let p = addr.advanced(by: y * rb + x * 4).assumingMemoryBound(to: UInt8.self)
+                let b = Int(p[0]), g = Int(p[1]), r = Int(p[2])
+                sum += Double(r + g + b) / 3.0
+                n += 1
+                if r > lumMin && g > lumMin && b > lumMin { bright += 1 }
+                x += 4
+            }
+            y += 4
+        }
+        return (n > 0 ? sum / Double(n) : 0, bright, n)
+    }
+}

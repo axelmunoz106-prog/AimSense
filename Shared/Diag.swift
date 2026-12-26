@@ -11,6 +11,7 @@ final class Diag: ObservableObject {
     private var _frames: UInt64 = 0
     private var lastFrame: CFTimeInterval = 0
     private var lastBump: CFTimeInterval = 0
+    private var _firing = false
 
     /// Sube cada vez que hay datos nuevos (siempre en el hilo principal).
     @Published private(set) var revision: Int = 0
@@ -33,6 +34,11 @@ final class Diag: ObservableObject {
     var frames: UInt64 {
         lock.lock(); defer { lock.unlock() }
         return _frames
+    }
+
+    var firing: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return _firing }
+        set { lock.lock(); _firing = newValue; lock.unlock() }
     }
 
     /// Cuenta un frame analizado y recalcula los fps.

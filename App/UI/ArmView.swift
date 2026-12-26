@@ -9,6 +9,7 @@ struct ArmView: View {
     @State private var showCalibrar = false
     @State private var broadcasting = false
     @State private var codmInstalled = false
+    @State private var codmFront = false
 
     var body: some View {
         let _ = diag.revision
@@ -39,6 +40,8 @@ struct ArmView: View {
 
                 Section("Estado") {
                     LabeledContent("CODM", value: codmInstalled ? "instalado" : "no encontrado")
+                    LabeledContent("CODM al frente", value: codmFront ? "sí" : "no")
+                    LabeledContent("Fuego", value: diag.firing ? "sí" : "no")
                     LabeledContent("Modo", value: Detector.shared.modelReady ? "modelo" : "color")
                     LabeledContent("Detector", value: String(format: "%.1f ms", diag.ms))
                     LabeledContent("FPS", value: String(format: "%.0f", diag.fps))
@@ -66,6 +69,7 @@ struct ArmView: View {
                 codmInstalled = CODM.isInstalled
                 while !Task.isCancelled {
                     broadcasting = SharedBus.shared.writerActive
+                    codmFront = FrontmostApp.isCODM
                     try? await Task.sleep(nanoseconds: 500_000_000)
                 }
             }

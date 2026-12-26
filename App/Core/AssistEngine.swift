@@ -31,6 +31,7 @@ final class AssistEngine {
         timer?.cancel()
         timer = nil
         Tracker.shared.reset()
+        FireState.shared.reset()
         Haptics.shared.stop()
         BackgroundKeeper.shared.stop()
     }
@@ -38,6 +39,16 @@ final class AssistEngine {
     private func step() {
         guard Settings.shared.armed else { return }
         guard let h = SharedBus.shared.header else { return }
+
+        // Monitor de estado de SpringBoard: si sabemos que CODM no está al frente,
+        // no se guía nada (y se suelta el objetivo). En el simulador no hay dato.
+        if let front = FrontmostApp.bundleID, front != CODM.bundleID {
+            Tracker.shared.reset()
+            FireState.shared.reset()
+            Diag.shared.firing = false
+            Haptics.shared.tick(offset: nil, strength: 0)
+            return
+        }
 
         let now = CFAbsoluteTimeGetCurrent()
         let seq = h.pointee.seq
@@ -55,11 +66,17 @@ final class AssistEngine {
         guard let src = SharedBus.shared.slot(Int(h.pointee.slot)) else { return }
         buf.withUnsafeMutableBytes { memcpy($0.baseAddress, src, K.fbytes) }
 
-        Detector.shared.submit(SharedBus.shared.buffer(buf))
+        let pb = SharedBus.shared.buffer(buf)
+        Detector.shared.submit(pb)
         Diag.shared.noteFrame()
 
+        // Detector de fuego por píxeles: con el flash del centro y la caída del
+        // contador de munición se calla la vibración propia mientras disparas.
+        let firing = FireState.shared.update(pb, center: Detector.shared.roi(CGFloat(K.fw), CGFloat(K.fh)))
+        Diag.shared.firing = firing
+
         let strength = Settings.shared.strength
-        guard let target = Tracker.shared.current.target else {
+        guard !firing, let target = Tracker.shared.current.target else {
             Haptics.shared.tick(offset: nil, strength: strength)
             return
         }
