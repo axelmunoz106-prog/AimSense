@@ -11,6 +11,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Usar el Xcode más nuevo
+        run: |
+          newest=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          echo "Xcode elegido: $newest"
+          sudo xcode-select -s "$newest" || true
+          xcodebuild -version || true
+          xcodebuild -showsdks | grep -i iphoneos || true
+
       - name: Instalar XcodeGen
         run: brew install xcodegen
 
@@ -50,6 +58,11 @@ jobs:
         if: always()
         run: |
           {
+            echo '## Entorno'
+            echo '```'
+            xcodebuild -version | head -2
+            xcodebuild -showsdks | grep -i iphoneos || true
+            echo '```'
             echo '## Resultado'
             echo 'resultado: '`grep -oE 'ARCHIVE (SUCCEEDED|FAILED)' build.log | tail -1`
             echo '```'
