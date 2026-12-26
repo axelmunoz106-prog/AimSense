@@ -81,6 +81,7 @@ final class ArmController: ObservableObject {
         outSince = 0
         MatchDetector.shared.onChange = nil
         MatchDetector.shared.reset()
+        Feedback.shared.reset()
         AssistEngine.shared.stop()
         if Settings.shared.armed { Settings.shared.armed = false }
     }
@@ -93,6 +94,7 @@ final class ArmController: ObservableObject {
         note = why
         outSince = 0
         MatchDetector.shared.onChange = nil
+        Feedback.shared.reset()
         AssistEngine.shared.stop()
         if Settings.shared.armed { Settings.shared.armed = false }
     }
@@ -108,7 +110,11 @@ final class ArmController: ObservableObject {
         case .idle, .failed:
             break
         case .preflight, .needBroadcast:
-            if SharedBus.shared.writerActive {
+            // Con bus: manda el indicador de la extensión. Sin App Group (tcp):
+            // basta con que estén llegando frames.
+            let writing = SharedBus.shared.writerActive
+                || (SharedBus.shared.header == nil && Diag.shared.stale < 1.0)
+            if writing {
                 go(.launching, "Abriendo CODM…")
                 since = CFAbsoluteTimeGetCurrent()
                 CODM.open()

@@ -39,6 +39,7 @@ final class AssistEngine {
         ScopeDetector.shared.reset()
         Seeker.shared.silence()
         Diag.shared.firing = false
+        LoopbackClient.shared.stop()
         BackgroundKeeper.shared.stop()
     }
 
@@ -73,13 +74,11 @@ final class AssistEngine {
             Latency.push(ms)
         }
 
-        // Solo se guía en partida y con CODM al frente.
-        guard st == .armed else {
-            Seeker.shared.silence()
-            return
-        }
-        if let front = FrontmostApp.bundleID, let id = CODM.bundleID, front != id {
-            if lastFront != front {
+        // Solo se guía en partida, con el juego al frente y con imagen viva
+        // (aquí siempre hay frame nuevo: si no llegara, se habría salido antes).
+        guard st == .armed, GameLink.isFrontmost(framesFresh: true) else {
+            if st == .armed, let front = FrontmostApp.bundleID, let id = CODM.bundleID,
+               front != id, lastFront != front {
                 lastFront = front
                 Log.w("motor", "al frente \(front), no \(id): sin guiado")
             }

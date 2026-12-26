@@ -16,13 +16,18 @@ enum Log {
         return f
     }()
 
-    static var fileURL: URL? {
+    /// Se resuelve una vez: containerURL se consultaba en cada línea escrita.
+    static let fileURL: URL? = {
         if let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: K.group) {
             return dir.appendingPathComponent("aimsense.log")
         }
         return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
             .appendingPathComponent("aimsense.log")
-    }
+    }()
+
+    /// Cola serial para el archivo: sin ella dos escrituras concurrentes podían
+    /// entrelazar líneas.
+    private static let fileQ = DispatchQueue(label: "com.tudominio.aimsense.log")
 
     static func i(_ mod: String, _ msg: String) { write("·", mod, msg) }
     static func w(_ mod: String, _ msg: String) { write("!", mod, msg) }
@@ -61,7 +66,7 @@ enum Log {
         lock.unlock()
 
         guard let url else { return }
-        DispatchQueue.global(qos: .utility).async {
+        fileQ.async {
             if let h = try? FileHandle(forWritingTo: url) {
                 defer { try? h.close() }
                 _ = try? h.seekToEnd()

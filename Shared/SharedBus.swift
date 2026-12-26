@@ -9,6 +9,8 @@ struct BusHeader {
     var seq: UInt32 = 0
     var ts: Double = 0
     var writer: Int32 = 0
+    /// 1 si el juego va apaisado (lo escribe la extensión con el frame orientado).
+    var landscape: Int32 = 0
 }
 
 /// Memoria compartida entre la app y la extensión de difusión (mmap sobre un
@@ -61,6 +63,8 @@ final class SharedBus {
     var writerActive: Bool { (header?.pointee.writer ?? 0) != 0 }
 
     func setWriter(_ on: Bool) { header?.pointee.writer = on ? 1 : 0 }
+
+    func setLandscape(_ on: Bool) { header?.pointee.landscape = on ? 1 : 0 }
 
     /// Bloque de bytes de un slot (BGRA, K.fbytes).
     func slot(_ i: Int) -> UnsafeRawPointer? {

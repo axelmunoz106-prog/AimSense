@@ -17,7 +17,12 @@ final class Seeker {
     private init() {}
 
     func start() {
-        guard !started else { return }
+        if started {
+            // Al desarmar se desactiva la sesión de audio y el motor puede quedar
+            // parado; al volver a armar hay que reanimarlo.
+            if engine?.isRunning == false { restart() }
+            return
+        }
         started = true
 
         let session = AVAudioSession.sharedInstance()

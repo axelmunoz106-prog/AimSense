@@ -160,6 +160,16 @@ final class LoopbackClient {
         return pb
     }
 
+    /// Detiene el bucle de lectura (al desarmar). shutdown despierta el recv
+    /// bloqueado para que el hilo salga en vez de quedarse colgado.
+    func stop() {
+        lock.lock()
+        running = false
+        let cur = fd
+        lock.unlock()
+        if cur >= 0 { shutdown(cur, SHUT_RDWR) }
+    }
+
     private func loop() {
         while true {
             lock.lock()
@@ -185,6 +195,9 @@ final class LoopbackClient {
             lock.unlock()
             if first { Log.i("tcp", "primer frame recibido por loopback") }
         }
+        let old = fd
+        fd = -1
+        if old >= 0 { close(old) }
     }
 
     private func readFrame() -> CVPixelBuffer? {

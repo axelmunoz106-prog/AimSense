@@ -6,9 +6,6 @@ final class Scoreboard {
     static let shared = Scoreboard()
     private let lock = NSLock()
     private var shots = 0, hits = 0
-    private var assisted = true
-
-    func setAssisted(_ v: Bool) { assisted = v }
 
     func shot(errDeg: Double) {
         lock.lock(); shots &+= 1

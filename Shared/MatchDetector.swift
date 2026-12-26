@@ -38,7 +38,13 @@ final class MatchDetector {
         n &+= 1
         guard n % 3 == 0 else { return }
 
-        landscape = UIScreen.main.bounds.width > UIScreen.main.bounds.height
+        // La extensión deja en la cabecera del bus si el frame va apaisado (el
+        // juego es horizontal en partida). Sin bus se usa la pantalla de la app.
+        if let head = SharedBus.shared.header {
+            landscape = head.pointee.landscape != 0
+        } else {
+            landscape = UIScreen.main.bounds.width > UIScreen.main.bounds.height
+        }
         hud = hudVariance(pb)
         motion = motionEnergy(pb)
         if n % 9 == 0 {

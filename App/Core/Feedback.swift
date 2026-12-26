@@ -54,5 +54,5 @@ final class Feedback {
         }
     }
 
-    func reset() { last = 0 }
+    func reset() { last = 0; lastCue = 0; lastHit = 0 }
 }

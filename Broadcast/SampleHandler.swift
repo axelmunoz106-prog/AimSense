@@ -6,7 +6,7 @@ import UIKit
 
 /// Extensión de difusión: recibe los frames de la pantalla, los orienta, los
 /// encaja en 640×360 (y descarta uno de cada dos: 30 fps bastan) y los publica
-/// en el bus con seqlock (o por loopback si no hay App Group).
+/// en el bus con seqlock.
 final class SampleHandler: RPBroadcastSampleHandler {
 
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
@@ -51,6 +51,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
         var img = CIImage(cvPixelBuffer: image).oriented(Self.orientation(of: sampleBuffer))
         let w = img.extent.width, h = img.extent.height
         guard w > 0, h > 0 else { return }
+        // La orientación ya aplicada dice si el juego va apaisado: es la señal
+        // "horizontal" de la detección de partida.
+        SharedBus.shared.setLandscape(w > h)
 
         // Encaje tipo "aspect fill": se escala y se centra el recorte.
         let scale = max(CGFloat(K.fw) / w, CGFloat(K.fh) / h)
