@@ -22,12 +22,15 @@ final class Haptics {
             e.stoppedHandler = { [weak self] _ in self?.coreActive = false }
             e.resetHandler = { [weak self] in
                 self?.coreActive = false
-                try? self?.engine?.start()
-                self?.coreActive = self?.engine?.isRunning ?? false
+                guard let e = self?.engine else { return }
+                do {
+                    try e.start()
+                    self?.coreActive = true
+                } catch { self?.coreActive = false }
             }
             try e.start()
             engine = e
-            coreActive = e.isRunning
+            coreActive = true
         } catch { coreActive = false }
     }
 

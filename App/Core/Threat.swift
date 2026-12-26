@@ -12,7 +12,10 @@ enum ThreatScorer {
             let d = hypot(t.box.midX - cross.x, t.box.midY - cross.y)
             let approach = max(0, -t.vy) * 3          // sube en pantalla = se acerca
             let size = t.box.height * 2
-            return Threat(target: t, score: (1 - d * 1.6) + approach + size + t.score * 0.3)
+            let near: CGFloat = 1 - d * 1.6
+            let conf: CGFloat = CGFloat(t.score) * 0.3
+            let score: CGFloat = near + approach + size + conf
+            return Threat(target: t, score: score)
         }
         return scored.max { $0.score < $1.score }?.target
     }

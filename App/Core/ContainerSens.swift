@@ -11,10 +11,9 @@ enum ContainerSens {
             guard let files = try? FileManager.default.contentsOfDirectory(at: prefs,
                     includingPropertiesForKeys: nil) else { continue }
             for f in files where f.lastPathComponent.contains("callofduty") {
-                guard let data = try? Data(contentsOf: f),
-                      let pl = try? PropertyListSerialization.propertyList(
-                        from: data, format: nil, options: 0, error: nil) as? [String: Any]
-                else { continue }
+                guard let data = try? Data(contentsOf: f) else { continue }
+                guard let any = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+                      let pl = any as? [String: Any] else { continue }
                 let vals = pl.filter { $0.key.lowercased().contains("sensitiv") }
                     .compactMap { ($0.value as? NSNumber)?.doubleValue }
                 guard !vals.isEmpty else { continue }
