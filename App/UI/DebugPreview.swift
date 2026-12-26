@@ -11,6 +11,7 @@ struct DebugPreview: View {
     @State private var auto = true
     @State private var autoText = ""
     @State private var boxInfo: [String] = []
+    @State private var bandStreak = 0
 
     private var active: Binding<BandConfig> {
         switch band {
@@ -150,16 +151,28 @@ struct DebugPreview: View {
             let px = Int(t.box.midX * 100), py = Int((1 - t.box.midY) * 100)
             return "caja \(i + 1): \(wp)×\(hp) px → \(b) · x \(px)% y \(py)%"
         }
-        // Banda automática: la del enemigo más grande detectado (cuanto más alta
-        // la caja en pantalla, más cerca está).
+        // Banda automática: por el tamaño del enemigo más grande y su altura en
+        // pantalla (arriba suele estar más lejos), con histéresis de 2 capturas
+        // para que no salte entre bandas.
         if autoBand, let best = found.max(by: { $0.score < $1.score }) {
             let hpx = Int(best.box.height * CGFloat(K.fh))
-            let b = hpx <= 6 ? 2 : (hpx <= 12 ? 1 : 0)
-            if b != band { band = b }
+            let ypct = Int((1 - best.box.midY) * 100)
+            var b = hpx <= 6 ? 2 : (hpx <= 12 ? 1 : 0)
+            if ypct < 35 && b == 0 && hpx < 16 { b = 1 }
+            if b == band {
+                bandStreak = 0
+            } else {
+                bandStreak += 1
+                if bandStreak >= 2 {
+                    band = b
+                    bandStreak = 0
+                }
+            }
             let names = ["cerca", "media", "lejos"]
-            autoText = "Auto: \(names[b]) · alto \(hpx) px"
+            autoText = "Auto: \(names[band]) · caja \(hpx) px · y \(ypct)%"
         } else if found.isEmpty {
             autoText = autoBand ? "Auto: esperando enemigo…" : ""
+            bandStreak = 0
         }
 
         if let ctx = CGContext(data: nil, width: K.fw, height: K.fh, bitsPerComponent: 8,

@@ -16,15 +16,20 @@ struct FireThresholds {
 final class FireDetector {
     static let shared = FireDetector()
 
-    /// Zona del contador de munición (normalizada, origen arriba-izquierda).
-    /// Ajústala al HUD: por defecto abajo y algo a la derecha.
-    static let ammoZone = CGRect(x: 0.52, y: 0.62, width: 0.10, height: 0.10)
+    /// Zona del contador de munición: la misma que usa la detección de partida
+    /// (Settings.ammoCrop, en coords Vision) pasada a origen arriba-izquierda,
+    /// que es como la lee este detector.
+    static var ammoZone: CGRect {
+        let c = Settings.shared.ammoCrop
+        return CGRect(x: c.minX, y: 1 - (c.minY + c.height), width: c.width, height: c.height)
+    }
 
     var thresholds = FireThresholds()
 
     private let lock = NSLock()
     private var base: Double = 0
     private var lastShot: CFTimeInterval = 0
+    private var lastCount: CFTimeInterval = 0
     private var ammo: Float = 0.5
     private(set) var burstStart: CFAbsoluteTime = 0
     private var burstPeakY: CGFloat = 0
@@ -45,12 +50,13 @@ final class FireDetector {
         lock.lock()
         base = 0
         lastShot = 0
+        lastCount = 0
         ammo = 0.5
         lock.unlock()
     }
 
     /// Analiza un frame: busca el flash en la ROI del FOV (la mira) y el contador
-    /// de munición, y deja el resultado en `T.Diag.shared.firing`.
+    /// de munición, y deja el resultado en Diag.shared.firing.
     func inspect(_ pb: CVPixelBuffer) {
         let w = CGFloat(CVPixelBufferGetWidth(pb)), h = CGFloat(CVPixelBufferGetHeight(pb))
         Diag.shared.firing = analyze(pb, center: Detector.shared.roi(w, h))
@@ -98,7 +104,12 @@ final class FireDetector {
             burstPeakY = 0
         }
         lastShot = now
-        Scoreboard.shared.shot(errDeg: AimSolver.shared.lastErrDeg)
+        // Un tiro cuenta una vez: el flash dura varios frames y antes sumaba
+        // decenas de "tiros" por segundo.
+        if now - lastCount > 0.09 {
+            lastCount = now
+            Scoreboard.shared.shot(errDeg: AimSolver.shared.lastErrDeg)
+        }
     }
 
     /// Con el ancla del objetivo (en píxeles) aprende cuánto sube la mira por

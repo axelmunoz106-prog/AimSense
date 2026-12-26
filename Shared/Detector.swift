@@ -29,6 +29,11 @@ final class Detector {
     private var detectMs: Double = 0
     private var modelMisses = 0
 
+    /// Zona central donde sí se buscan enemigos fuera de la ROI: deja fuera las
+    /// esquinas del HUD (minimapa, marcador, munición, botones), donde hay rojos
+    /// que no son enemigos y antes enganchaban el objetivo a 60°.
+    private let wideMask = CGRect(x: 0.15, y: 0.15, width: 0.70, height: 0.65)
+
     func refreshFov() {
         if Settings.shared.fovDeg > 0 {
             hFov = Settings.shared.fovDeg
@@ -108,13 +113,37 @@ final class Detector {
         }
 
         // Barrido periférico a ~7,5 Hz: avisa de enemigos fuera de la zona
-        // estrecha que se acercan a la mira. Los que ya están en la zona no se
-        // duplican (se descartan si se solapan con una detección existente).
+        // estrecha que se acercan a la mira. Solo dentro de la ventana central
+        // (sin HUD) y sin duplicar cajas ya detectadas.
         if frameCount % 4 == 0 {
             let extra = ColorDetector.find(pb, roi: full, config: colorConfig(pb, roi: full),
                                            minDelta: Int(RedBaseline.shared.threshold()))
-            for e in extra where !found.contains(where: { $0.box.iou(e.box) > 0.3 }) {
+            for e in extra where wideMask.contains(CGPoint(x: e.box.midX, y: e.box.midY))
+                && !found.contains(where: { $0.box.iou(e.box) > 0.3 }) {
                 found.append(e)
+            }
+        }
+
+        // Seguimiento guiado por el objetivo fijado: alrededor de su posición
+        // prevista se busca más fino y con umbrales más bajos, para no soltar al
+        // enemigo que corre o sale con desenfoque de movimiento.
+        if let t = Tracker.shared.current.target {
+            let lead: CGFloat = 0.06
+            let marginX = max(t.box.width * 0.5, 0.03)
+            let marginY = max(t.box.height * 1.5, 0.03)
+            let pred = t.box.insetBy(dx: -marginX, dy: -marginY)
+                .offsetBy(dx: t.vx * lead, dy: t.vy * lead)
+            // Vision normalizado (y arriba) → píxeles con y desde arriba.
+            let roiPx = CGRect(x: pred.minX * w, y: (1 - pred.maxY) * h,
+                               width: pred.width * w, height: pred.height * h)
+                .intersection(full)
+            if !roiPx.isNull, !roiPx.isEmpty, roiPx.width > 4, roiPx.height > 4 {
+                let near = ColorDetector.find(pb, roi: roiPx, config: colorConfig(pb, roi: roiPx),
+                                              minDelta: Int(RedBaseline.shared.threshold()),
+                                              relaxed: true)
+                for e in near where !found.contains(where: { $0.box.iou(e.box) > 0.3 }) {
+                    found.append(e)
+                }
             }
         }
 
@@ -158,8 +187,8 @@ final class Detector {
     }
 
     /// Interpreta la salida del modelo. Si Vision da observaciones de objeto se
-    /// usan tal cual; si es un export YOLO de ultralytics (salidas confidence y
-    /// coordinates con NMS) se decodifican a mano.
+    /// usan tal cual; si es un export YOLO de ultralytics (salidas "confidence" y
+    /// "coordinates" con NMS) se decodifican a mano.
     private func modelTargets(_ model: VNCoreMLModel, pb: CVPixelBuffer, roi r: CGRect) -> [Target] {
         let req = VNCoreMLRequest(model: model)
         req.imageCropAndScaleOption = .scaleFill

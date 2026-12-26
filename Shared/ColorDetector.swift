@@ -54,8 +54,10 @@ enum ColorDetector {
 
     /// Busca en las tres bandas (largas al centro, cortas en todo el campo), pasa
     /// el barrido general y fusiona el resultado con supresión de solapamiento.
+    /// Con relaxed se baja la exigencia: para seguir a un objetivo que se mueve
+    /// (el desenfoque de movimiento apaga el rojo de la placa).
     static func find(_ pb: CVPixelBuffer, roi: CGRect, config: ColorConfig,
-                     minDelta: Int = 0) -> [Target] {
+                     minDelta: Int = 0, relaxed: Bool = false) -> [Target] {
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(pb) else { return [] }
@@ -70,6 +72,11 @@ enum ColorDetector {
         }
         var sweep = BandConfig.sweep
         sweep.delta = max(sweep.delta, minDelta)
+        if relaxed {
+            sweep.rMin -= 12
+            sweep.delta = max(18, sweep.delta - 10)
+            sweep.minDensity *= 0.6
+        }
         all += scan(base, rb, w, h, roi, sweep)
         return merge(all, iou: config.mergeIoU)
     }

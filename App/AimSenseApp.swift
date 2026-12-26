@@ -18,12 +18,18 @@ struct AimSenseApp: App {
 
 struct RootView: View {
     @ObservedObject private var settings = Settings.shared
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        if settings.onboarded {
-            ArmView()
-        } else {
-            OnboardingView()
+        Group {
+            if settings.onboarded {
+                ArmView()
+            } else {
+                OnboardingView()
+            }
+        }
+        .onChange(of: phase) { _, p in
+            Haptics.shared.setForeground(p == .active)
         }
     }
 }
