@@ -39,7 +39,7 @@ final class RedBaseline {
 
     func update(_ sample: Double) { med = med * 0.97 + sample * 0.03 }
 
-    func threshold() -> Double { max(35, med * 1.25) }
+    func threshold() -> Double { min(65, max(32, med * 1.25)) }
 
     func reset() { med = 45 }
 }

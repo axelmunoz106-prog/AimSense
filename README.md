@@ -32,7 +32,7 @@ GitHub Actions y publica el IPA como artefacto:
 2. Firmar con ESign: `Broadcast.appex` con su perfil y `AimSense.app` con el
    principal. Instalar.
 3. En la app, al final de la pantalla principal, debe verse la versión
-   (`AimSense 1.2`); el registro de arranque la escribe también.
+   (`AimSense 1.4`); el registro de arranque la escribe también.
 
 ## Requisitos
 
