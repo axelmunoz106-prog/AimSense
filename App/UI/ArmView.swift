@@ -90,7 +90,7 @@ struct ArmView: View {
                     LabeledContent("CODM al frente", value: codmFrontKnown ? (codmFront ? "sí" : "no")
                         : (arm.state == .armed ? "sí (en partida)" : "—"))
                     LabeledContent("Fuego", value: diag.firing ? "sí" : "no")
-                    LabeledContent("Modo", value: Detector.shared.modelReady ? "modelo" : "color")
+                    LabeledContent("Modo", value: (Detector.shared.modelReady ? "modelo" : "color") + " + personas")
                     LabeledContent("Detector", value: String(format: "%.1f ms", diag.ms))
                     LabeledContent("Latencia", value: String(format: "%.0f ms", diag.latency))
                     LabeledContent("Error medio", value: String(format: "%.1f°", diag.avgErr))

@@ -32,6 +32,7 @@ final class Detector {
     /// El modelo trae la salida "redness": un mapa de rojez por píxel en vez de
     /// cajas. Lo genera tools/make_head.py y el detector lo convierte en cajas.
     private var heatHead = false
+    private var loggedPerson = false
 
     /// Zona central donde sí se buscan enemigos fuera de la ROI: deja fuera las
     /// esquinas del HUD (minimapa, marcador, munición, botones), donde hay rojos
@@ -196,6 +197,21 @@ final class Detector {
             }
             found = kept
         }
+
+        // Modelo entrenado de personas (Vision): cada 4 frames busca figuras
+        // humanas, aunque su ropa no sea roja o vayan de espaldas. Va después de
+        // los filtros de color porque no depende de ellos; el tracker mantiene el
+        // objetivo entre tanto (margen de 1,5 s extrapolando la velocidad).
+        if frameCount % 4 == 2 {
+            let people = personTargets(pb)
+            if !people.isEmpty && !loggedPerson {
+                loggedPerson = true
+                Log.i("det", "persona detectada por Vision (x\(String(format: "%.2f", people[0].score)))")
+            }
+            for p in people where !found.contains(where: { $0.box.iou(p.box) > 0.3 }) {
+                found.append(p)
+            }
+        }
         if !found.isEmpty { Diag.shared.hit() }
 
         // Marca de placa: si encima de la caja hay texto claro, es un enemigo de
@@ -211,6 +227,22 @@ final class Detector {
         lastFrame = pb
         cross = Crosshair.find(pb) ?? CGPoint(x: 0.5, y: 0.5)
         Tracker.shared.ingest(found, frameW: w, frameH: h)
+    }
+
+    /// Personas detectadas por el modelo entrenado de Vision
+    /// (VNDetectHumanRectanglesRequest): cajas ya en coordenadas Vision.
+    private func personTargets(_ pb: CVPixelBuffer) -> [Target] {
+        let req = VNDetectHumanRectanglesRequest()
+        req.upperBodyOnly = false
+        try? VNImageRequestHandler(cvPixelBuffer: pb, options: [:]).perform([req])
+        var out: [Target] = []
+        for o in (req.results ?? []) {
+            let box = o.boundingBox
+            guard box.height * CGFloat(K.fh) >= 10 else { continue }
+            guard wideMask.contains(CGPoint(x: box.midX, y: box.midY)) else { continue }
+            out.append(Target(box: box, score: Float(min(0.95, 0.60 + o.confidence * 0.35))))
+        }
+        return out
     }
 
     /// Detecta movimiento comparando una rejilla de luminancia con la del frame

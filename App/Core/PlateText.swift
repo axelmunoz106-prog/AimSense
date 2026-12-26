@@ -3,7 +3,7 @@ import CoreVideo
 import CoreGraphics
 
 /// Confirmación por texto: una placa real tiene nombre; un skin rojo, no.
-/// Pasa OCR solo a los candidatos y descarta los que no den texto en 3 intentos.
+/// Pasa OCR solo a los candidatos y descarta los que no den texto en 2 intentos.
 /// El resultado de cada caja se guarda 0,4 s: no se repite OCR 30 veces por segundo.
 final class PlateText {
     static let shared = PlateText()
@@ -46,7 +46,8 @@ final class PlateText {
     private func hasText(_ pb: CVPixelBuffer, _ box: CGRect) -> Bool {
         var ok = false
         let r = VNRecognizeTextRequest { res, _ in
-            ok = !((res as? [VNRecognizedTextObservation]) ?? []).isEmpty
+            let obs = (res as? VNRecognizeTextRequest)?.results ?? []
+            ok = !obs.isEmpty
         }
         r.recognitionLevel = .fast
         r.regionOfInterest = box.insetBy(dx: -0.01, dy: -0.01)

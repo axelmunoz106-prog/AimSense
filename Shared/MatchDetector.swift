@@ -115,7 +115,8 @@ final class MatchDetector {
     private func ammoDigits(_ pb: CVPixelBuffer) -> Bool {
         var found = false
         let req = VNRecognizeTextRequest { r, _ in
-            found = (r as? [VNRecognizedTextObservation])?
+            let obs = (r as? VNRecognizeTextRequest)?.results ?? []
+            found = obs
                 .compactMap { $0.topCandidates(1).first?.string }
                 .compactMap { Int($0) }.isEmpty == false
         }
