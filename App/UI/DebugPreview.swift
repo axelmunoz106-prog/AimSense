@@ -7,8 +7,8 @@ struct DebugPreview: View {
     @State private var boxes: [(CGRect, String)] = []
     @State private var cfg = ColorConfig.load()
     @State private var band = 1          // 0 cerca · 1 media · 2 lejos
-    @State private var autoBand = true
-    @State private var auto = true
+    @AppStorage("dbgAutoBand") private var autoBand = true
+    @AppStorage("dbgAuto") private var auto = true
     @State private var autoText = ""
     @State private var boxInfo: [String] = []
     @State private var bandStreak = 0

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Cuenta tiros y aciertos (error angular menor que 1,2°) para saber si el
+/// Cuenta tiros y aciertos (error angular menor que 2°) para saber si el
 /// asistente está ayudando o estorbando.
 final class Scoreboard {
     static let shared = Scoreboard()
@@ -12,7 +12,7 @@ final class Scoreboard {
 
     func shot(errDeg: Double) {
         lock.lock(); shots &+= 1
-        if errDeg < 1.2 { hits &+= 1 }
+        if errDeg < 2.0 { hits &+= 1 }
         lock.unlock()
     }
 

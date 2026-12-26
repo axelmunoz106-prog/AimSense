@@ -28,7 +28,10 @@ final class FireDetector {
 
     private let lock = NSLock()
     private var base: Double = 0
+    private var prevMean: Double = 0
     private var lastShot: CFTimeInterval = 0
+    private var lastFlash: CFTimeInterval = 0
+    private var lastAmmo: CFTimeInterval = 0
     private var lastCount: CFTimeInterval = 0
     private var ammo: Float = 0.5
     private(set) var burstStart: CFAbsoluteTime = 0
@@ -49,7 +52,10 @@ final class FireDetector {
     func reset() {
         lock.lock()
         base = 0
+        prevMean = 0
         lastShot = 0
+        lastFlash = 0
+        lastAmmo = 0
         lastCount = 0
         ammo = 0.5
         lock.unlock()
@@ -84,14 +90,27 @@ final class FireDetector {
         lock.lock()
         defer { lock.unlock() }
 
-        if base == 0 { base = c.mean }
+        if base == 0 { base = c.mean; prevMean = c.mean }
+        let delta = c.mean - prevMean
+        prevMean = c.mean
+        // La base sigue SIEMPRE la luz ambiente: antes se congelaba al detectar
+        // fuego y en una escena clara el "flash" quedaba encendido para siempre,
+        // contando miles de tiros por minuto.
+        base += (c.mean - base) * 0.06
+
         var fired = false
-        if c.mean > base + Double(t.rise) && c.bright >= t.minBright {
+        // Flash: subida brusca respecto al frame anterior (no solo estar claro).
+        if delta > Double(t.rise), c.mean > base + Double(t.rise) * 0.5,
+           c.bright >= t.minBright, now - lastFlash > 0.06 {
+            lastFlash = now
             fired = true
-        } else {
-            base += (c.mean - base) * 0.08        // la base sigue la luz ambiente
         }
-        if ammoFrac < ammo - t.ammoDrop { fired = true }
+        // Munición: caída clara y no estando ya casi a cero (recarga o HUD
+        // animado que se oculta no cuentan).
+        if ammo > 0.08, ammoFrac < ammo - t.ammoDrop, now - lastAmmo > 0.12 {
+            lastAmmo = now
+            fired = true
+        }
         ammo += (ammoFrac - ammo) * 0.20
         if fired { trigger() }
         return now - lastShot < t.hold

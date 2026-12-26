@@ -100,7 +100,7 @@ final class AimSolver {
         let pulsing = n > 0.55
         if pulsing && !wasPulsing { Feedback.shared.onTarget() }
         wasPulsing = pulsing
-        if n > 0.35 {
+        if n > 0.40 {
             let s = max(0.1, min(1.0, strength))
             Feedback.shared.pulse(Float(min(1.0, 0.35 + n * s)))
         }

@@ -34,6 +34,11 @@ final class Detector {
     /// que no son enemigos y antes enganchaban el objetivo a 60°.
     private let wideMask = CGRect(x: 0.15, y: 0.15, width: 0.70, height: 0.65)
 
+    /// Rejilla de luminancia del frame anterior para detectar movimiento.
+    private var prevGrid: [Float] = []
+    private let gridW = 40
+    private let gridH = 24
+
     func refreshFov() {
         if Settings.shared.fovDeg > 0 {
             hFov = Settings.shared.fovDeg
@@ -97,8 +102,6 @@ final class Detector {
         if let model {
             found = modelTargets(model, pb: pb, roi: r)
             if found.isEmpty {
-                // Si el modelo no ve nada durante unos frames (o el .mlmodelc no
-                // trae salidas conocidas), el color hace de red de seguridad.
                 modelMisses += 1
                 if modelMisses >= 8 {
                     found = ColorDetector.find(pb, roi: r, config: colorConfig(pb, roi: r),
@@ -122,6 +125,12 @@ final class Detector {
                 && !found.contains(where: { $0.box.iou(e.box) > 0.3 }) {
                 found.append(e)
             }
+        }
+
+        // Movimiento: blobs que cambian más que el resto del cuadro (enemigo que
+        // corre aunque su color no destaque o salga con desenfoque de movimiento).
+        for m in motionTargets(pb) where !found.contains(where: { $0.box.iou(m.box) > 0.3 }) {
+            found.append(m)
         }
 
         // Seguimiento guiado por el objetivo fijado: alrededor de su posición
@@ -184,6 +193,91 @@ final class Detector {
         lastFrame = pb
         cross = Crosshair.find(pb) ?? CGPoint(x: 0.5, y: 0.5)
         Tracker.shared.ingest(found, frameW: w, frameH: h)
+    }
+
+    /// Detecta movimiento comparando una rejilla de luminancia con la del frame
+    /// anterior: las celdas que cambian mucho más que la media son un objeto que
+    /// se mueve (enemigo corriendo). No depende del color.
+    private func motionTargets(_ pb: CVPixelBuffer) -> [Target] {
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pb) else { return [] }
+        let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
+        let rb = CVPixelBufferGetBytesPerRow(pb)
+        let cw = w / gridW, ch = h / gridH
+        guard cw > 1, ch > 1 else { return [] }
+
+        var grid = [Float](repeating: 0, count: gridW * gridH)
+        for gy in 0..<gridH {
+            let y0 = gy * ch
+            for gx in 0..<gridW {
+                let x0 = gx * cw
+                var sum = 0, n = 0
+                var y = y0
+                while y < y0 + ch {
+                    var x = x0
+                    while x < x0 + cw {
+                        let p = base.advanced(by: y * rb + x * 4).assumingMemoryBound(to: UInt8.self)
+                        sum += Int(p[0]) + Int(p[1]) + Int(p[2]); n += 3
+                        x += 4
+                    }
+                    y += 4
+                }
+                grid[gy * gridW + gx] = Float(sum) / Float(max(1, n))
+            }
+        }
+        defer { prevGrid = grid }
+        guard prevGrid.count == grid.count else { return [] }
+
+        var diff = [Float](repeating: 0, count: grid.count)
+        var total: Float = 0
+        for i in 0..<grid.count {
+            let d = abs(grid[i] - prevGrid[i])
+            diff[i] = d
+            total += d
+        }
+        let meanDiff = total / Float(grid.count)
+        // Con la cámara girando rápido cambia todo el cuadro: no es un enemigo.
+        guard meanDiff > 0.8, meanDiff < 22 else { return [] }
+        let thr = max(16.0, meanDiff * 3.2)
+
+        var visited = [Bool](repeating: false, count: grid.count)
+        var out: [Target] = []
+        for i in 0..<grid.count where !visited[i] && diff[i] > thr {
+            var stack = [i]
+            visited[i] = true
+            var minX = gridW, maxX = -1, minY = gridH, maxY = -1, count = 0
+            while let j = stack.popLast() {
+                let x = j % gridW, y = j / gridW
+                minX = min(minX, x); maxX = max(maxX, x)
+                minY = min(minY, y); maxY = max(maxY, y)
+                count += 1
+                for dy in -1...1 {
+                    for dx in -1...1 {
+                        let nx = x + dx, ny = y + dy
+                        guard nx >= 0, nx < gridW, ny >= 0, ny < gridH else { continue }
+                        let k = ny * gridW + nx
+                        if !visited[k] && diff[k] > thr {
+                            visited[k] = true
+                            stack.append(k)
+                        }
+                    }
+                }
+            }
+            guard count >= 3, count <= 160 else { continue }
+            let px = CGFloat(minX * cw), py = CGFloat(minY * ch)
+            let bw = CGFloat((maxX - minX + 1) * cw), bh = CGFloat((maxY - minY + 1) * ch)
+            guard bw >= 8, bw <= 260, bh >= 6, bh <= 200 else { continue }
+            // Visión: y arriba.
+            let box = CGRect(x: px / CGFloat(w), y: 1 - (py + bh) / CGFloat(h),
+                             width: bw / CGFloat(w), height: bh / CGFloat(h))
+            guard wideMask.contains(CGPoint(x: box.midX, y: box.midY)) else { continue }
+            // Score algo más alto que el color flojo para que no lo filtre el
+            // control de "texto encima" (un enemigo corriendo sale borroso).
+            out.append(Target(box: box, score: 0.78))
+            if out.count >= 2 { break }
+        }
+        return out
     }
 
     /// Interpreta la salida del modelo. Si Vision da observaciones de objeto se

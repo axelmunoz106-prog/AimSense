@@ -31,7 +31,10 @@ enum ThreatScorer {
             let near: CGFloat = 1 - d * 2.2
             let conf: CGFloat = CGFloat(t.score) * 0.3
             let stable: CGFloat = (last.map { $0.iou(t.box) } ?? 0) * 0.15
-            let score: CGFloat = near + approach + size + conf + stable
+            // Un blanco que se mueve es casi siempre un enemigo; un rojo fijo es
+            // muchas veces un objeto del mapa.
+            let move: CGFloat = min(0.30, hypot(t.vx, t.vy) * 0.45)
+            let score: CGFloat = near + approach + size + conf + stable + move
             return Threat(target: t, score: score)
         }
         let best = scored.max { $0.score < $1.score }?.target

@@ -87,10 +87,13 @@ final class Seeker {
         try? s.setCategory(.playback, options: on ? [.mixWithOthers, .duckOthers] : [.mixWithOthers])
     }
 
-    /// Mapeo logarítmico con zona muerta: 1 encima del objetivo, 0 a 12° o más.
+    /// Mapeo con zona muerta: 1 encima del objetivo, 0 a 16° o más. Es lineal
+    /// (el logarítmico se quedaba casi mudo entre 4° y 10°, que es justo el
+    /// rango normal de juego).
     static func normalize(_ errDeg: Double, dead: Double = 0.6) -> Double {
         let d = max(0.2, dead)
         guard errDeg > d else { return 1 }
-        return max(0, 1 - log(errDeg / d) / log(12.0 / d))
+        let span = max(1.0, 16.0 - d)
+        return max(0, 1 - (errDeg - d) / span)
     }
 }
