@@ -1,24 +1,17 @@
 import Foundation
 import CoreGraphics
 
-/// Sigue al objetivo elegido entre frames y estima hacia dónde se mueve.
+/// Elige a quién apuntar (ThreatScorer) y suaviza su posición con Kalman.
 final class Tracker {
     static let shared = Tracker()
 
     private let lock = NSLock()
     private var snap = Snap(target: nil, vel: .zero)
-    private var lastBox: CGRect?
+    private var cur: Target?
     private var lastTime: CFTimeInterval = 0
     private var vx: CGFloat = 0
     private var vy: CGFloat = 0
-    private var misses = 0
-
-    /// Frames sin verlo antes de soltar el objetivo.
-    private let maxMisses = 4
-    /// Salto máximo entre frames (normalizado) para seguir considerándolo el mismo.
-    private let gate: CGFloat = 0.12
-    /// Distancia máxima a la mira para enganchar un objetivo nuevo.
-    private let reach: CGFloat = 0.30
+    private var kx = Kalman1D(), ky = Kalman1D()
 
     private init() {}
 
@@ -30,9 +23,9 @@ final class Tracker {
     func reset() {
         lock.lock(); defer { lock.unlock() }
         snap = Snap(target: nil, vel: .zero)
-        lastBox = nil
+        cur = nil
         vx = 0; vy = 0
-        misses = 0
+        kx.reset(0.5); ky.reset(0.5)
     }
 
     /// Recibe las cajas de un frame. Las cajas ya vienen normalizadas (0...1 y con
@@ -41,55 +34,34 @@ final class Tracker {
         lock.lock(); defer { lock.unlock() }
 
         let now = CFAbsoluteTimeGetCurrent()
-        guard let picked = pick(found, now: now) else {
-            misses += 1
-            if misses >= maxMisses {
-                snap = Snap(target: nil, vel: .zero)
-                lastBox = nil
-                vx = 0; vy = 0
-            }
-            return
-        }
-        misses = 0
-
-        let chosen = picked.0
-        let dt = picked.1
-        let c = CGPoint(x: chosen.box.midX, y: chosen.box.midY)
-        if let prev = lastBox, dt > 0 {
-            let dx = (c.x - prev.midX) / CGFloat(dt)
-            let dy = (c.y - prev.midY) / CGFloat(dt)
-            vx += (dx - vx) * 0.35
-            vy += (dy - vy) * 0.35
-        }
-        lastBox = chosen.box
+        let dt = lastTime > 0 ? min(0.25, max(1.0 / 240.0, now - lastTime)) : 1.0 / 30.0
         lastTime = now
 
-        var t = chosen
-        t.vx = vx
-        t.vy = vy
-        snap = Snap(target: t, vel: CGVector(dx: vx, dy: vy))
-    }
+        let best = ThreatScorer.rank(found, cross: Detector.shared.cross,
+                                     frozen: cur?.box,
+                                     firing: FireDetector.shared.isFiring)
 
-    private func pick(_ found: [Target], now: CFTimeInterval) -> (Target, CFTimeInterval)? {
-        guard !found.isEmpty else { return nil }
-        let dt = lastTime > 0 ? min(0.25, max(1.0 / 240.0, now - lastTime)) : 0
+        if let b = best {
+            let nx = kx.step(Double(b.box.midX), dt: dt)
+            let ny = ky.step(Double(b.box.midY), dt: dt)
+            var t = b
+            t.box.origin.x = CGFloat(nx) - b.box.width / 2
+            t.box.origin.y = CGFloat(ny) - b.box.height / 2
 
-        // 1. Si el que seguíamos sigue cerca, es él.
-        if let prev = lastBox {
-            let same = found.filter { t in
-                abs(t.box.midX - prev.midX) < gate && abs(t.box.midY - prev.midY) < gate
+            if let prev = cur {
+                let dx = (CGFloat(nx) - prev.box.midX) / CGFloat(dt)
+                let dy = (CGFloat(ny) - prev.box.midY) / CGFloat(dt)
+                vx += (dx - vx) * 0.35
+                vy += (dy - vy) * 0.35
             }
-            if let best = same.max(by: { $0.score < $1.score }) { return (best, dt) }
+            t.vx = vx
+            t.vy = vy
+            cur = t
+        } else {
+            cur = nil
+            kx.reset(0.5); ky.reset(0.5)
+            vx = 0; vy = 0
         }
-        // 2. Si no, el más centrado dentro del alcance de la mira.
-        let center = CGPoint(x: 0.5, y: 0.5)
-        let near = found.filter { distance($0.box, center) < reach }
-        let best = near.min { distance($0.box, center) < distance($1.box, center) }
-        guard let best else { return nil }
-        return (best, 0)
-    }
-
-    private func distance(_ box: CGRect, _ p: CGPoint) -> CGFloat {
-        hypot(box.midX - p.x, box.midY - p.y)
+        snap = Snap(target: cur, vel: CGVector(dx: vx, dy: vy))
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 import CoreGraphics
 
 /// Bucle de la app: lee el último frame publicado en el bus y lo pasa por el
-/// pipeline (diagnóstico, partida, fuego, detector) en ese orden.
+/// pipeline (diagnóstico, partida, fuego, detector, apuntado) en ese orden.
 final class AssistEngine {
     static let shared = AssistEngine()
 
@@ -18,7 +18,8 @@ final class AssistEngine {
     func start() {
         guard timer == nil else { return }
         BackgroundKeeper.shared.start()
-        Haptics.shared.prepare()
+        Haptics.shared.start()
+        Seeker.shared.start()
         lastSeq = .max
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now(), repeating: .milliseconds(33))
@@ -32,8 +33,8 @@ final class AssistEngine {
         timer = nil
         Tracker.shared.reset()
         FireDetector.shared.reset()
+        Seeker.shared.silence()
         Diag.shared.firing = false
-        Haptics.shared.stop()
         BackgroundKeeper.shared.stop()
     }
 
@@ -48,6 +49,7 @@ final class AssistEngine {
         // Si la difusión no está publicando, no hay nada que analizar.
         guard now - ts < 0.5 else {
             Tracker.shared.reset()
+            Seeker.shared.silence()
             lastSeq = .max
             return
         }
@@ -63,22 +65,18 @@ final class AssistEngine {
         FireDetector.shared.inspect(pb)
         Detector.shared.submit(pb)
 
-        // Solo se vibra en partida, con CODM al frente y sin estar disparando.
-        let strength = Settings.shared.strength
+        // Solo se guía en partida y con CODM al frente.
         guard ArmController.shared.state == .armed else {
-            Haptics.shared.tick(offset: nil, strength: 0)
+            Seeker.shared.silence()
             return
         }
         if let front = FrontmostApp.bundleID, front != CODM.bundleID {
             Tracker.shared.reset()
-            Haptics.shared.tick(offset: nil, strength: 0)
+            Seeker.shared.silence()
             return
         }
-        guard !FireDetector.shared.isFiring, let target = Tracker.shared.current.target else {
-            Haptics.shared.tick(offset: nil, strength: strength)
-            return
-        }
-        let offset = CGVector(dx: target.box.midX - 0.5, dy: target.box.midY - 0.5)
-        Haptics.shared.tick(offset: offset, strength: strength)
+        AimSolver.shared.update(target: Tracker.shared.current.target,
+                                firing: FireDetector.shared.isFiring,
+                                strength: Settings.shared.strength)
     }
 }

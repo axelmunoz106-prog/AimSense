@@ -15,6 +15,19 @@ final class Detector {
     var modelReady: Bool { model != nil }
     var mode: DetectMode { model == nil ? .color : .model }
 
+    /// FOV horizontal en grados y grados por píxel del frame.
+    var hFov: Double = 80.0
+    var degPerPx: Double = 80.0 / 640.0
+
+    /// Último frame analizado y la cruz detectada en él (centro si no hay cruz).
+    private(set) var lastFrame: CVPixelBuffer?
+    private(set) var cross = CGPoint(x: 0.5, y: 0.5)
+
+    func refreshFov() {
+        if let f = ContainerSens.hFov() { hFov = f }
+        degPerPx = hFov / Double(K.fw)
+    }
+
     @discardableResult
     func load() -> Bool {
         guard let url = Bundle.main.url(forResource: "AimSenseHead", withExtension: "mlmodelc")
@@ -63,6 +76,8 @@ final class Detector {
             found = ColorDetector.find(pb, roi: r, config: Settings.shared.colorConfig)
         }
         Diag.shared.ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
+        lastFrame = pb
+        cross = Crosshair.find(pb) ?? CGPoint(x: 0.5, y: 0.5)
         Tracker.shared.ingest(found, frameW: w, frameH: h)
     }
 }

@@ -42,7 +42,8 @@ final class ArmController: ObservableObject {
         guard state != .armed else { return }
         state = .armed
         note = "En partida"
-        Haptics.shared.prepare()
+        Haptics.shared.start()
+        Seeker.shared.start()
     }
 
     /// Suelta el asistente y dice por qué.

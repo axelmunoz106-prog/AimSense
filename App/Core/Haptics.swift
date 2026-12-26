@@ -1,109 +1,51 @@
-import UIKit
 import CoreHaptics
+import AudioToolbox
 
-/// Traduce el error de puntería en vibración: cuanto más cerca está la cabeza de
-/// la mira, más fuerte y más seguido vibra. El golpe seco avisa de que está a la
-/// derecha y el suave de que está a la izquierda.
+/// Core Haptics con respaldo: si el motor muere (o no hay soporte), pulsa con el
+/// sistema y lo deja anotado en `coreActive`.
 final class Haptics {
     static let shared = Haptics()
-
-    private let lock = NSLock()
     private var engine: CHHapticEngine?
-    private var lastPulse: CFTimeInterval = 0
-
-    private let rigid = UIImpactFeedbackGenerator(style: .rigid)
-    private let medium = UIImpactFeedbackGenerator(style: .medium)
-    private let soft = UIImpactFeedbackGenerator(style: .soft)
+    private(set) var coreActive = false
+    private var last: CFAbsoluteTime = 0
+    private var started = false
 
     private init() {}
 
-    /// Prepara el motor de háptica (se llama una vez al arrancar la app).
-    func prepare() {
-        rigid.prepare(); medium.prepare(); soft.prepare()
+    func start() {
+        guard !started else { return }
+        started = true
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
-        lock.lock(); defer { lock.unlock() }
-        guard engine == nil else { return }
-        if let e = try? CHHapticEngine() {
+        do {
+            let e = try CHHapticEngine()
             e.playsHapticsOnly = true
-            e.stoppedHandler = { [weak self] _ in self?.dropEngine() }
-            try? e.start()
-            engine = e
-        }
-    }
-
-    private func dropEngine() {
-        lock.lock()
-        engine = nil
-        lock.unlock()
-    }
-
-    func stop() {
-        lock.lock()
-        let e = engine
-        engine = nil
-        lock.unlock()
-        e?.stop()
-    }
-
-    /// Un tick por frame analizado. `offset` es la distancia normalizada de la
-    /// mira al centro de la cabeza (x: derecha positiva, y: arriba positiva).
-    func tick(offset: CGVector?, strength: Double) {
-        guard let offset = offset else { return }
-        let d = hypot(offset.dx, offset.dy)
-        let near = max(0, 1 - d / 0.20)
-        guard near > 0.05 else { return }
-
-        let now = CFAbsoluteTimeGetCurrent()
-        let interval = 0.28 - 0.20 * Double(near)
-        lock.lock()
-        let due = now - lastPulse >= interval
-        if due { lastPulse = now }
-        let e = engine
-        lock.unlock()
-        guard due else { return }
-
-        let s = max(0.1, min(1.0, strength))
-        let intensity = Float(min(1.0, (0.30 + 0.70 * near) * s))
-        let sharpness: Float = offset.dx > 0.02 ? 0.85 : (offset.dx < -0.02 ? 0.15 : 0.50)
-        if let e {
-            fire(e, intensity: intensity, sharpness: sharpness)
-        } else {
-            fallback(intensity: intensity, sharpness: sharpness)
-        }
-    }
-
-    /// Tres golpes secos para la calibración.
-    func test() {
-        prepare()
-        for i in 0..<3 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25 * Double(i)) { [weak self] in
-                guard let self = self else { return }
-                self.lock.lock()
-                self.lastPulse = CFAbsoluteTimeGetCurrent()
-                let e = self.engine
-                self.lock.unlock()
-                if let e {
-                    self.fire(e, intensity: 0.9, sharpness: 0.5)
-                } else {
-                    self.fallback(intensity: 0.9, sharpness: 0.5)
-                }
+            e.stoppedHandler = { [weak self] _ in self?.coreActive = false }
+            e.resetHandler = { [weak self] in
+                self?.coreActive = false
+                try? self?.engine?.start()
+                self?.coreActive = self?.engine?.isRunning ?? false
             }
+            try e.start()
+            engine = e
+            coreActive = e.isRunning
+        } catch { coreActive = false }
+    }
+
+    /// intensity 0...1
+    func pulse(_ intensity: Float) {
+        let now = CFAbsoluteTimeGetCurrent()
+        guard now - last > 0.035 else { return }
+        last = now
+
+        if coreActive, let engine {
+            let i = CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity)
+            let s = CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.7)
+            let ev = CHHapticEvent(eventType: .hapticTransient,
+                                   parameters: [i, s], relativeTime: 0)
+            if let p = try? CHHapticPattern(events: [ev], parameters: []),
+               let pl = try? engine.makePlayer(with: p) { _ = try? pl.start(atTime: 0) }
+            return
         }
-    }
-
-    private func fire(_ engine: CHHapticEngine, intensity: Float, sharpness: Float) {
-        let event = CHHapticEvent(eventType: .hapticTransient, parameters: [
-            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
-            CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness)
-        ], relativeTime: 0)
-        guard let pattern = try? CHHapticPattern(events: [event], parameters: []),
-              let player = try? engine.makePlayer(with: pattern) else { return }
-        try? player.start(atTime: 0)
-    }
-
-    private func fallback(intensity: Float, sharpness: Float) {
-        let g = sharpness > 0.6 ? rigid : (sharpness < 0.3 ? soft : medium)
-        g.impactOccurred(intensity: CGFloat(intensity))
-        g.prepare()
+        DispatchQueue.main.async { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
     }
 }

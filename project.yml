@@ -35,6 +35,7 @@ targets:
     sources:
       - path: Broadcast
       - path: Shared
+      - path: App/Core
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tudominio.aimsense.Broadcast

@@ -4,7 +4,9 @@ import SwiftUI
 struct AimSenseApp: App {
     init() {
         _ = Detector.shared.load()
-        Haptics.shared.prepare()
+        Haptics.shared.start()
+        Seeker.shared.start()
+        Detector.shared.refreshFov()
     }
 
     var body: some Scene {

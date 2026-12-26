@@ -26,6 +26,8 @@ final class FireDetector {
     private var base: Double = 0
     private var lastShot: CFTimeInterval = 0
     private var ammo: Float = 0.5
+    private(set) var burstStart: CFAbsoluteTime = 0
+    private var burstPeakY: CGFloat = 0
 
     private init() {}
 
@@ -85,8 +87,33 @@ final class FireDetector {
         }
         if ammoFrac < ammo - t.ammoDrop { fired = true }
         ammo += (ammoFrac - ammo) * 0.20
-        if fired { lastShot = now }
+        if fired { trigger() }
         return now - lastShot < t.hold
+    }
+
+    private func trigger() {
+        let now = CFAbsoluteTimeGetCurrent()
+        if lastShot == 0 || now - lastShot > 0.35 {
+            burstStart = now
+            burstPeakY = 0
+        }
+        lastShot = now
+        Scoreboard.shared.shot(errDeg: AimSolver.shared.lastErrDeg)
+    }
+
+    /// Con el ancla del objetivo (en píxeles) aprende cuánto sube la mira por
+    /// ráfaga y se lo pasa al modelo de retroceso.
+    func trackRecoil(anchorY: CGFloat) {
+        guard isFiring else { return }
+        if burstPeakY == 0 {
+            burstPeakY = anchorY
+            return
+        }
+        let drift = anchorY - burstPeakY
+        if drift < -1 {
+            RecoilModel.shared.learn(bucketTime: CFAbsoluteTimeGetCurrent() - burstStart,
+                                     driftPx: Double(-drift))
+        }
     }
 
     private func stats(_ addr: UnsafeMutableRawPointer, _ rb: Int, _ w: Int, _ h: Int,

@@ -149,6 +149,23 @@ y la histéresis de 2,5 s los absorbe. Si tu partida tiene mucho tiempo muerto, 
 `below` a 20. El menú de armas dentro de partida sí puede desarmar: es aceptable, al
 cerrarlo se rearma. En Práctica vs. Bots funciona igual, y ahí es donde lo pruebas.
 
+## Orden de prueba (canales de guiado)
+
+1. Onboarding: debe vibrar y sonar un tono al pulsar "Probar vibración".
+2. En partida, con objetivo: el tono sube de altura al acercarte y el zumbido aparece
+   solo bajo 1,6°.
+3. Dispara 30 tiros en Práctica y mira el contador: si baja del 50%, sube la zona muerta
+   a 1,2.
+4. Reinicia el modelo de retroceso y repite: el dy debería compensar solo tras 3 bursts.
+
+| Fallo | Cobertura |
+| --- | --- |
+| CHHapticEngine muere en fondo | stoppedHandler desactiva y cae a vibración de sistema |
+| Engine de audio interrumpido | Observador de interrupción + restart |
+| Sin cruz detectable | Vuelve al centro geométrico |
+| Sin acceso al contenedor | hFov se queda en 80° |
+| Kalman divergente | reset al perder objetivo |
+
 ## En el código
 
 | Acoplamiento | Dónde vive |
@@ -163,3 +180,12 @@ cerrarlo se rearma. En Práctica vs. Bots funciona igual, y ahí es donde lo pru
 | Detección de partida (cuatro señales + histéresis) | `Shared/MatchDetector.swift` |
 | Estados de armado (espera partida → asiste → suelta) | `App/Core/ArmController.swift` |
 | Juego al frente con imagen viva | `App/Core/GameLink.swift` |
+| Canal continuo de audio (zona muerta + paneo) | `App/Core/Seeker.swift` |
+| Haptics con respaldo de sistema | `App/Core/Haptics.swift` |
+| Filtro de posición | `App/Core/Kalman.swift` |
+| Cruz real en pantalla | `App/Core/Crosshair.swift` |
+| Elección de objetivo | `App/Core/Threat.swift` |
+| Retroceso aprendido por ráfaga | `App/Core/RecoilModel.swift` |
+| Sensibilidad leída del contenedor | `App/Core/ContainerSens.swift` |
+| Contador de aciertos | `App/Core/Scoreboard.swift` |
+| Error angular y salida a los canales | `App/Core/AimSolver.swift` |

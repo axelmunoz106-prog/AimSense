@@ -73,6 +73,12 @@ struct ArmView: View {
                     LabeledContent("Frames", value: "\(diag.frames)")
                 }
 
+                Section("Prueba") {
+                    Text("aciertos " + Scoreboard.shared.text).font(.caption)
+                    Button("Reiniciar contador") { Scoreboard.shared.reset() }
+                    Button("Reiniciar retroceso") { RecoilModel.shared.reset() }
+                }
+
                 Section {
                     Button("Calibrar") { showCalibrar = true }
                     Button("Debug") { showDebug = true }
@@ -115,7 +121,9 @@ struct CalibrarView: View {
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                 Button("Probar vibración") {
-                    Haptics.shared.test()
+                    Haptics.shared.pulse(0.9)
+                    Seeker.shared.update(norm: 0.6, pan: 0, active: true)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { Seeker.shared.silence() }
                     sent = true
                 }
                 .buttonStyle(.borderedProminent)
