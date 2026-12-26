@@ -52,7 +52,12 @@ enum CODM {
         for id in ids {
             let ok = bool(ws, "openApplicationWithBundleID:", id as NSString) ?? false
             Log.i("codm", "abrir \(id): \(ok ? "ok" : "falló")")
-            if ok { return true }
+            if ok {
+                // Si abrió, existe: se da por encontrado aunque la lista venga vacía.
+                cached = id
+                probed = true
+                return true
+            }
         }
         return false
     }

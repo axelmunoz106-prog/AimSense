@@ -12,6 +12,7 @@ struct ArmView: View {
     @State private var broadcasting = false
     @State private var codmInstalled = false
     @State private var codmFront = false
+    @State private var codmFrontKnown = false
 
     private var armStateText: String {
         switch arm.state {
@@ -76,7 +77,7 @@ struct ArmView: View {
                 Section("Estado") {
                     LabeledContent("Bus", value: SharedBus.shared.header != nil ? "ok" : "tcp (sin App Group)")
                     LabeledContent("CODM", value: codmInstalled ? "instalado" : "no encontrado")
-                    LabeledContent("CODM al frente", value: codmFront ? "sí" : "no")
+                    LabeledContent("CODM al frente", value: codmFrontKnown ? (codmFront ? "sí" : "no") : "—")
                     LabeledContent("Fuego", value: diag.firing ? "sí" : "no")
                     LabeledContent("Modo", value: Detector.shared.modelReady ? "modelo" : "color")
                     LabeledContent("Detector", value: String(format: "%.1f ms", diag.ms))
@@ -126,6 +127,7 @@ struct ArmView: View {
                 codmInstalled = CODM.isInstalled
                 while !Task.isCancelled {
                     broadcasting = SharedBus.shared.writerActive
+                    codmFrontKnown = FrontmostApp.bundleID != nil
                     codmFront = FrontmostApp.isCODM
                     try? await Task.sleep(nanoseconds: 500_000_000)
                 }

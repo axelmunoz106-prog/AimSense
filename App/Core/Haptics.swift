@@ -24,7 +24,18 @@ final class Haptics {
             e.playsHapticsOnly = true
             e.stoppedHandler = { [weak self] _ in
                 self?.coreActive = false
-                Log.w("haptics", "el motor se paró: se cae a vibración del sistema")
+                Log.w("haptics", "el motor se paró: reintento en 1 s")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    guard let self = self, let e = self.engine else { return }
+                    do {
+                        try e.start()
+                        self.coreActive = true
+                        Log.i("haptics", "motor de nuevo activo")
+                    } catch {
+                        self.coreActive = false
+                        Log.e("haptics", "no se pudo reiniciar: \(error.localizedDescription)")
+                    }
+                }
             }
             e.resetHandler = { [weak self] in
                 self?.coreActive = false

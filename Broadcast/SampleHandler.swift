@@ -40,9 +40,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard sampleBufferType == .video else { return }
         guard let image = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
-        // 1 de cada 2 frames: a la app le bastan 30 fps.
+        // 1 de cada 2 frames: a la app le bastan 30 fps. El umbral va algo por
+        // debajo de 33 ms para que el jitter del sistema no tire la mitad.
         let now = CFAbsoluteTimeGetCurrent()
-        guard now - lastWrite >= 1.0 / 30.0 else { return }
+        guard now - lastWrite >= 0.030 else { return }
         lastWrite = now
 
         guard let dst = target() else { return }
