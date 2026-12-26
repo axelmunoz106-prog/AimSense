@@ -69,6 +69,7 @@ final class MatchDetector {
 
     private func notify() {
         let s = state
+        Log.i("partida", "estado \(s) score \(String(format: "%.2f", score)) · munición \(ammo) · minimapa \(hud) · movimiento \(motion) · horizontal \(landscape)")
         DispatchQueue.main.async { [weak self] in self?.onChange?(s) }
     }
 

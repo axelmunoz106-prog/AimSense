@@ -25,12 +25,15 @@ enum CODM {
         let ids = installedIDs()
         for k in known where ids.contains(k) {
             cached = k
+            Log.i("codm", "encontrado \(k)")
             return cached
         }
         if let any = ids.first(where: { $0.lowercased().contains("callofduty") }) {
             cached = any
+            Log.i("codm", "encontrado por nombre \(any)")
             return cached
         }
+        Log.w("codm", "no encontrado entre \(ids.count) apps instaladas")
         return nil
     }
 
@@ -39,8 +42,13 @@ enum CODM {
     /// Pide a LaunchServices que lance CODM. Se llama una vez, al armar.
     @discardableResult
     static func open() -> Bool {
-        guard let id = bundleID, let ws = workspace() else { return false }
-        return bool(ws, "openApplicationWithBundleID:", id as NSString) ?? false
+        guard let id = bundleID, let ws = workspace() else {
+            Log.w("codm", "open: sin bundle id o sin LaunchServices")
+            return false
+        }
+        let ok = bool(ws, "openApplicationWithBundleID:", id as NSString) ?? false
+        Log.i("codm", "abrir \(id): \(ok ? "ok" : "falló")")
+        return ok
     }
 
     /// Vuelve a mirar si está instalado (por si lo instalan con la app abierta).

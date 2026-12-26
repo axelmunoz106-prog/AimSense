@@ -19,6 +19,7 @@ final class AssistEngine {
         Haptics.shared.start()
         Seeker.shared.start()
         FrameConsumer.shared.reset()
+        Log.i("motor", "iniciado")
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now(), repeating: .milliseconds(33))
         t.setEventHandler { [weak self] in self?.step() }
@@ -29,6 +30,7 @@ final class AssistEngine {
     func stop() {
         timer?.cancel()
         timer = nil
+        Log.i("motor", "parado")
         Tracker.shared.reset()
         FireDetector.shared.reset()
         Persistence.shared.reset()

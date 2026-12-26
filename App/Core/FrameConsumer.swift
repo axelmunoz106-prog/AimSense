@@ -10,6 +10,9 @@ final class FrameConsumer {
     private var pool: [CVPixelBuffer] = []
     private var cursor = 0
     private var lastSeq: UInt32 = .max
+    private var logged = false
+    private var drops = 0
+    private var lastDropLog: CFAbsoluteTime = 0
 
     private init() {
         for _ in 0..<2 {
@@ -37,12 +40,26 @@ final class FrameConsumer {
         defer { CVPixelBufferUnlockBaseAddress(pb, []) }
         guard let dst = CVPixelBufferGetBaseAddress(pb) else { return nil }
         guard SharedBus.shared.read(into: dst, rowBytes: CVPixelBufferGetBytesPerRow(pb)) else {
+            drops += 1
+            let now = CFAbsoluteTimeGetCurrent()
+            if now - lastDropLog > 5 {
+                lastDropLog = now
+                Log.w("bus", "frame descartado por secuencia (\(drops) en total)")
+                drops = 0
+            }
             return nil
         }
         lastSeq = s
         cursor += 1
+        if !logged {
+            logged = true
+            Log.i("bus", "primer frame recibido (\(K.fw)×\(K.fh))")
+        }
         return pb
     }
 
-    func reset() { lastSeq = .max }
+    func reset() {
+        lastSeq = .max
+        logged = false
+    }
 }

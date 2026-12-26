@@ -23,12 +23,16 @@ final class ArmController: ObservableObject {
 
     func arm() {
         guard state == .idle || state == .failed else { return }
-        state = .preflight
-        note = "Comprobando…"
+        go(.preflight, "Comprobando…")
+        Log.i("arm", "armar: inicio")
 
         Haptics.shared.start()
         Seeker.shared.start()
         Detector.shared.refreshFov()
+
+        if SharedBus.shared.header == nil {
+            Log.e("arm", "bus sin App Group (grupo \(K.group)): no llegarán frames")
+        }
 
         // Sin App Group el bus no existe, pero no se desarma por eso: se queda
         // armado y lo dice. (Con ESign, el grupo tiene que estar en el perfil.)
@@ -59,10 +63,9 @@ final class ArmController: ObservableObject {
     /// (frames y latencia). Si algo no llega, desarma y dice qué.
     func startTest() {
         guard state != .armed else { return }
-        state = .testing
+        go(.testing, "Autodiagnóstico…")
         since = CFAbsoluteTimeGetCurrent()
         testStartFrames = Diag.shared.frames
-        note = "Autodiagnóstico…"
     }
 
     func disarm(_ reason: String) {
@@ -72,6 +75,7 @@ final class ArmController: ObservableObject {
         if let h = MatchDetector.shared.mapHash {
             MapPresets.shared.save(Settings.shared.colorConfig, h)
         }
+        Log.w("arm", "desarmado: \(reason)")
         state = .idle
         note = reason
         outSince = 0
@@ -84,6 +88,7 @@ final class ArmController: ObservableObject {
     private func fail(_ why: String) {
         timer?.invalidate()
         timer = nil
+        Log.e("arm", "fallo: \(why)")
         state = .idle
         note = why
         outSince = 0
@@ -92,30 +97,32 @@ final class ArmController: ObservableObject {
         if Settings.shared.armed { Settings.shared.armed = false }
     }
 
+    private func go(_ s: ArmState, _ n: String) {
+        if s != state { Log.i("arm", "\(state) → \(s): \(n)") }
+        state = s
+        note = n
+    }
+
     private func tick() {
         switch state {
         case .idle, .failed:
             break
         case .preflight, .needBroadcast:
             if SharedBus.shared.writerActive {
-                state = .launching
-                note = "Abriendo CODM…"
+                go(.launching, "Abriendo CODM…")
                 since = CFAbsoluteTimeGetCurrent()
                 CODM.open()
             } else {
-                state = .needBroadcast
-                note = "Inicia la difusión"
+                go(.needBroadcast, "Inicia la difusión")
             }
         case .launching:
             let front = FrontmostApp.bundleID
             if front == nil || front == CODM.bundleID {
-                state = .waitingGame
-                note = "Esperando partida…"
+                go(.waitingGame, "Esperando partida…")
             } else if CFAbsoluteTimeGetCurrent() - since > 10 {
                 // LaunchServices puede no dejarnos abrirlo: no es motivo para
                 // desarmar, se espera a que lo abras a mano.
-                state = .waitingGame
-                note = "Esperando partida (abre CODM a mano)"
+                go(.waitingGame, "Esperando partida (abre CODM a mano)")
             }
         case .waitingGame:
             break
@@ -125,13 +132,14 @@ final class ArmController: ObservableObject {
                 if frames < 20 || Diag.shared.stale > 1.0 {
                     fail("no llegan frames (\(frames))")
                 } else {
-                    state = .armed
-                    note = "En partida"
+                    go(.armed, "En partida")
+                    Log.i("arm", "autodiagnóstico ok: \(frames) frames, latencia \(Int(Diag.shared.latency)) ms, detección \(String(format: "%.1f", Diag.shared.ms)) ms")
                     Feedback.shared.triplePulse()
                     // Si este mapa ya se calibró, se aplican sus umbrales.
                     if let h = MatchDetector.shared.mapHash,
                        let c = MapPresets.shared.load(h) {
                         Settings.shared.colorConfig = c
+                        Log.i("arm", "preset del mapa \(h) aplicado")
                     }
                 }
             }

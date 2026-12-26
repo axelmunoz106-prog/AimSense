@@ -29,15 +29,23 @@ final class SharedBus {
         if let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: K.group) {
             let url = dir.appendingPathComponent(K.busFile)
             let f = open(url.path, O_RDWR | O_CREAT, 0o660)
-            if f >= 0, ftruncate(f, off_t(K.busBytes)) == 0,
-               let m = mmap(nil, K.busBytes, PROT_READ | PROT_WRITE, MAP_SHARED, f, 0),
-               m != MAP_FAILED {
+            if f < 0 {
+                Log.e("bus", "open \(url.path) → errno \(errno)")
+            } else if ftruncate(f, off_t(K.busBytes)) != 0 {
+                Log.e("bus", "ftruncate → errno \(errno)")
+                close(f)
+            } else if let m = mmap(nil, K.busBytes, PROT_READ | PROT_WRITE, MAP_SHARED, f, 0),
+                      m != MAP_FAILED {
                 map = m
                 hdr = m.bindMemory(to: BusHeader.self, capacity: 1)
                 file = f
-            } else if f >= 0 {
+                Log.i("bus", "mapa ok: \(K.busBytes) B en \(url.path) (grupo \(K.group))")
+            } else {
+                Log.e("bus", "mmap → errno \(errno)")
                 close(f)
             }
+        } else {
+            Log.e("bus", "sin contenedor para \(K.group): mira el App Group del perfil")
         }
         base = map
         header = hdr

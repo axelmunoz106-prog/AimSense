@@ -21,8 +21,12 @@ final class Seeker {
         started = true
 
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, options: [.mixWithOthers])
-        try? session.setActive(true)
+        do {
+            try session.setCategory(.playback, options: [.mixWithOthers])
+            try session.setActive(true)
+        } catch {
+            Log.w("seeker", "sesión de audio: \(error.localizedDescription)")
+        }
 
         let fmt = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
         let n = AVAudioSourceNode(format: fmt) { [weak self] _, _, frames, abl -> OSStatus in
@@ -48,9 +52,13 @@ final class Seeker {
         let e = AVAudioEngine()
         e.attach(n)
         e.connect(n, to: e.mainMixerNode, format: fmt)
-        do { try e.start() } catch { return }
+        do { try e.start() } catch {
+            Log.e("seeker", "el motor de audio no arranca: \(error.localizedDescription)")
+            return
+        }
         engine = e
         node = n
+        Log.i("seeker", "tono listo (\(Int(fmt.sampleRate)) Hz, 2 canales)")
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification,
             object: nil, queue: .main) { _ in self.restart() }
     }

@@ -14,9 +14,12 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var frame: CVPixelBuffer?
     private var lastWrite: CFTimeInterval = 0
     private var slot = -1
+    private var loggedFirst = false
+    private var loggedNoBus = false
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         SharedBus.shared.setWriter(true)
+        Log.i("ext", "difusión iniciada (bus \(SharedBus.shared.header != nil ? "ok" : "sin App Group"))")
     }
 
     override func broadcastPaused() {}
@@ -25,6 +28,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     override func broadcastFinished() {
         SharedBus.shared.setWriter(false)
+        Log.i("ext", "difusión terminada")
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer,
@@ -70,10 +74,20 @@ final class SampleHandler: RPBroadcastSampleHandler {
         return pb
     }
 
-    /// Copia el frame al bus dentro de la sección crítica y la cierra (seqlock).
+    /// Copia el frame al bus dentro de la sección crítica y lo cierra (seqlock).
     private func copy(_ pb: CVPixelBuffer) {
         slot = (slot + 1) % K.slots
-        guard let dst = SharedBus.shared.beginWrite(slot: slot) else { return }
+        guard let dst = SharedBus.shared.beginWrite(slot: slot) else {
+            if !loggedNoBus {
+                loggedNoBus = true
+                Log.e("ext", "sin bus: no se puede publicar el frame")
+            }
+            return
+        }
+        if !loggedFirst {
+            loggedFirst = true
+            Log.i("ext", "primer frame publicado (\(K.fw)×\(K.fh))")
+        }
 
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }

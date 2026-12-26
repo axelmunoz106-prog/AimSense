@@ -8,6 +8,7 @@ struct ArmView: View {
     @ObservedObject private var arm = ArmController.shared
     @State private var showDebug = false
     @State private var showCalibrar = false
+    @State private var showLog = false
     @State private var broadcasting = false
     @State private var codmInstalled = false
     @State private var codmFront = false
@@ -106,11 +107,13 @@ struct ArmView: View {
                 Section {
                     Button("Calibrar") { showCalibrar = true }
                     Button("Debug") { showDebug = true }
+                    Button("Registros") { showLog = true }
                 }
             }
             .navigationTitle("AimSense")
             .sheet(isPresented: $showDebug) { DebugPreview() }
             .sheet(isPresented: $showCalibrar) { CalibrarView() }
+            .sheet(isPresented: $showLog) { LogView() }
             .onChange(of: settings.armed) { _, on in
                 if on {
                     ArmController.shared.arm()

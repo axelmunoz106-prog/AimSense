@@ -3,10 +3,12 @@ import SwiftUI
 @main
 struct AimSenseApp: App {
     init() {
+        Log.load()
         _ = Detector.shared.load()
         Haptics.shared.start()
         Seeker.shared.start()
         Detector.shared.refreshFov()
+        Log.i("app", "arranque · grupo \(K.group) · bus \(SharedBus.shared.header != nil ? "ok" : "sin App Group") · CODM \(CODM.bundleID ?? "no encontrado") · modelo \(Detector.shared.modelReady ? "sí" : "no")")
     }
 
     var body: some Scene {

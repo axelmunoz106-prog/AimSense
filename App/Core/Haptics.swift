@@ -15,11 +15,17 @@ final class Haptics {
     func start() {
         guard !started else { return }
         started = true
-        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
+        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else {
+            Log.w("haptics", "sin Core Haptics: se usará la vibración del sistema")
+            return
+        }
         do {
             let e = try CHHapticEngine()
             e.playsHapticsOnly = true
-            e.stoppedHandler = { [weak self] _ in self?.coreActive = false }
+            e.stoppedHandler = { [weak self] _ in
+                self?.coreActive = false
+                Log.w("haptics", "el motor se paró: se cae a vibración del sistema")
+            }
             e.resetHandler = { [weak self] in
                 self?.coreActive = false
                 guard let e = self?.engine else { return }
@@ -31,7 +37,11 @@ final class Haptics {
             try e.start()
             engine = e
             coreActive = true
-        } catch { coreActive = false }
+            Log.i("haptics", "motor Core Haptics activo")
+        } catch {
+            coreActive = false
+            Log.e("haptics", "CHHapticEngine: \(error.localizedDescription)")
+        }
     }
 
     /// intensity 0...1
