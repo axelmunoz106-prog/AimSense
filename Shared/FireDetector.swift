@@ -13,8 +13,8 @@ struct FireThresholds {
 /// Detector de fuego por píxeles. No hay dato del juego: se mira el flash de la
 /// boca del arma (brillo súbito en el centro) y la caída de brillo en la zona
 /// del contador de munición. Es inferencia y se ajusta a ojo.
-final class FireState {
-    static let shared = FireState()
+final class FireDetector {
+    static let shared = FireDetector()
 
     /// Zona del contador de munición (normalizada, origen arriba-izquierda).
     /// Ajústala al HUD: por defecto abajo y algo a la derecha.
@@ -47,9 +47,15 @@ final class FireState {
         lock.unlock()
     }
 
-    /// Analiza un frame: `center` es la ROI del FOV en píxeles (donde está la mira).
+    /// Analiza un frame: busca el flash en la ROI del FOV (la mira) y el contador
+    /// de munición, y deja el resultado en `T.Diag.shared.firing`.
+    func inspect(_ pb: CVPixelBuffer) {
+        let w = CGFloat(CVPixelBufferGetWidth(pb)), h = CGFloat(CVPixelBufferGetHeight(pb))
+        Diag.shared.firing = analyze(pb, center: Detector.shared.roi(w, h))
+    }
+
     @discardableResult
-    func update(_ pb: CVPixelBuffer, center: CGRect) -> Bool {
+    private func analyze(_ pb: CVPixelBuffer, center: CGRect) -> Bool {
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         guard let addr = CVPixelBufferGetBaseAddress(pb) else { return isFiring }
@@ -59,7 +65,7 @@ final class FireState {
         let t = thresholds
 
         let c = stats(addr, rb, w, h, center, t.lumMin)
-        let az = FireState.ammoZone
+        let az = FireDetector.ammoZone
         let a = stats(addr, rb, w, h,
                       CGRect(x: az.minX * CGFloat(w), y: az.minY * CGFloat(h),
                              width: az.width * CGFloat(w), height: az.height * CGFloat(h)),

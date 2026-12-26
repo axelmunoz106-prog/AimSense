@@ -68,6 +68,18 @@ struct DebugPreview: View {
                     Button("Reiniciar") { cfg.reset() }
                 }
                 .buttonStyle(.bordered)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Detección de partida").font(.headline)
+                    signal("munición", MatchDetector.shared.ammo, 0.45)
+                    signal("minimapa", MatchDetector.shared.hud, 0.25)
+                    signal("movimiento", MatchDetector.shared.motion, 0.20)
+                    signal("horizontal", MatchDetector.shared.landscape, 0.10)
+                    Text(String(format: "score %.2f · estado %@",
+                                MatchDetector.shared.score,
+                                MatchDetector.shared.state == .inMatch ? "EN PARTIDA" : "fuera"))
+                        .font(.caption.bold())
+                }
             }
             .padding()
         }
@@ -82,6 +94,14 @@ struct DebugPreview: View {
             Slider(value: Binding(get: { Double(v.wrappedValue) },
                                   set: { v.wrappedValue = Int($0) }),
                    in: Double(r.lowerBound)...Double(r.upperBound))
+        }
+    }
+
+    private func signal(_ t: String, _ on: Bool, _ w: Double) -> some View {
+        HStack {
+            Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(on ? Color.green : Color.gray)
+            Text(t); Spacer(); Text(String(format: "%.2f", w)).foregroundStyle(.secondary)
         }
     }
 

@@ -26,6 +26,24 @@ final class Settings: ObservableObject {
         set { newValue.save() }
     }
 
+    /// Recorte del contador de munición (normalizado, origen abajo-izquierda como
+    /// Vision) donde la detección de partida busca dígitos.
+    var ammoCrop: CGRect {
+        get {
+            let x = defaults.object(forKey: "ammoX") as? Double ?? 0.78
+            let y = defaults.object(forKey: "ammoY") as? Double ?? 0.02
+            let w = defaults.object(forKey: "ammoW") as? Double ?? 0.20
+            let h = defaults.object(forKey: "ammoH") as? Double ?? 0.14
+            return CGRect(x: x, y: y, width: w, height: h)
+        }
+        set {
+            defaults.set(Double(newValue.minX), forKey: "ammoX")
+            defaults.set(Double(newValue.minY), forKey: "ammoY")
+            defaults.set(Double(newValue.width), forKey: "ammoW")
+            defaults.set(Double(newValue.height), forKey: "ammoH")
+        }
+    }
+
     private init() {
         let d = UserDefaults(suiteName: K.group) ?? .standard
         defaults = d

@@ -116,6 +116,39 @@ Eso explica tres cosas del diseño y no son caprichos:
 Así que la respuesta corta es: se conecta por el sistema, no con el juego. Tres
 servicios del sistema, ninguna línea directa, y el juego ni se entera.
 
+## Cómo la app deduce que estás en partida
+
+No puede saberlo: no hay canal. Así que lo infiere de la imagen, con cuatro señales
+que solo existen dentro de una partida, y con histéresis para que un marcador o una
+pantalla de muerte no la desarmen. Ninguna señal sola basta.
+
+| Señal | Por qué funciona | Peso |
+| --- | --- | --- |
+| Dígitos en el recorte de munición | El contador solo está en partida | 0,45 |
+| Varianza del minimapa (arriba izquierda) | Un minimapa real tiene detalle; un menú es plano | 0,25 |
+| Energía de movimiento en la banda central | En partida hay movimiento constante; en menú, no | 0,20 |
+| Orientación horizontal | CODM solo es horizontal en partida | 0,10 |
+
+Entrada con umbral 0,55 sostenido 1,2 s. Salida con 0,35 durante 2,5 s. Esa asimetría
+es lo que evita falsos desarmes al abrir el marcador.
+
+### Cómo lo afinas
+
+- Menú principal de CODM: el score debe quedarse por debajo de 0,35. Si marca 0,5 o
+  más, la señal de movimiento está disparando con animaciones de fondo: sube el umbral
+  de 2.2 a 4.0 en `motionEnergy`.
+- Partida real: el score debe pasar de 0,9. Si el minimapa no detecta, el umbral de
+  varianza 420 es alto para tu brillo: bájalo a 300.
+- El estado debe tardar más de un segundo en pasar a EN PARTIDA. Si cambia al instante,
+  la histéresis no está actuando y estás leyendo antes de tiempo.
+
+### Límites honestos
+
+La pantalla de muerte y el marcador bajan munición y minimapa, pero el movimiento sigue
+y la histéresis de 2,5 s los absorbe. Si tu partida tiene mucho tiempo muerto, sube
+`below` a 20. El menú de armas dentro de partida sí puede desarmar: es aceptable, al
+cerrarlo se rearma. En Práctica vs. Bots funciona igual, y ahí es donde lo pruebas.
+
 ## En el código
 
 | Acoplamiento | Dónde vive |
@@ -127,3 +160,6 @@ servicios del sistema, ninguna línea directa, y el juego ni se entera.
 | Abrir CODM con LaunchServices | `App/Core/CODM.swift` |
 | App al frente (monitor de SpringBoard) | `App/Core/FrontmostApp.swift` |
 | Detector de fuego por píxeles (flash y munición) | `Shared/FireDetector.swift` |
+| Detección de partida (cuatro señales + histéresis) | `Shared/MatchDetector.swift` |
+| Estados de armado (espera partida → asiste → suelta) | `App/Core/ArmController.swift` |
+| Juego al frente con imagen viva | `App/Core/GameLink.swift` |

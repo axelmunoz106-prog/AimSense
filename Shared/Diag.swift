@@ -41,8 +41,15 @@ final class Diag: ObservableObject {
         set { lock.lock(); _firing = newValue; lock.unlock() }
     }
 
+    /// Segundos desde el último frame analizado.
+    var stale: Double {
+        lock.lock(); defer { lock.unlock() }
+        guard lastFrame > 0 else { return .infinity }
+        return CFAbsoluteTimeGetCurrent() - lastFrame
+    }
+
     /// Cuenta un frame analizado y recalcula los fps.
-    func noteFrame() {
+    func frame() {
         lock.lock()
         _frames &+= 1
         let now = CFAbsoluteTimeGetCurrent()

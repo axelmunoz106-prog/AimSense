@@ -5,11 +5,20 @@ import ReplayKit
 struct ArmView: View {
     @ObservedObject private var settings = Settings.shared
     @ObservedObject private var diag = Diag.shared
+    @ObservedObject private var arm = ArmController.shared
     @State private var showDebug = false
     @State private var showCalibrar = false
     @State private var broadcasting = false
     @State private var codmInstalled = false
     @State private var codmFront = false
+
+    private var armStateText: String {
+        switch arm.state {
+        case .idle: return "en espera"
+        case .waitingGame: return "esperando partida"
+        case .armed: return "EN PARTIDA"
+        }
+    }
 
     var body: some View {
         let _ = diag.revision
@@ -21,6 +30,22 @@ struct ArmView: View {
                         Text(String(format: "AIM ASSIST %d%%", Int(settings.strength * 100)))
                             .font(.headline)
                         Slider(value: $settings.strength, in: 0.1...1.0, step: 0.05)
+                    }
+                }
+
+                Section("Partida") {
+                    LabeledContent("Estado", value: armStateText)
+                    if !arm.note.isEmpty {
+                        Text(arm.note)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if arm.state == .waitingGame {
+                        Button("Forzar ahora") { ArmController.shared.startTest() }
+                            .buttonStyle(.bordered)
+                    }
+                    if arm.state != .idle {
+                        Button("Detener") { ArmController.shared.disarm("desarmado a mano") }
                     }
                 }
 
@@ -58,11 +83,9 @@ struct ArmView: View {
             .sheet(isPresented: $showCalibrar) { CalibrarView() }
             .onChange(of: settings.armed) { _, on in
                 if on {
-                    AssistEngine.shared.start()
-                    // LaunchServices: un evento, una vez, al armar.
-                    if CODM.isInstalled { CODM.open() }
+                    ArmController.shared.arm()
                 } else {
-                    AssistEngine.shared.stop()
+                    ArmController.shared.disarm("desarmado a mano")
                 }
             }
             .task {
