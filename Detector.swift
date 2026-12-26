@@ -99,7 +99,8 @@ final class Detector {
                               score: o.confidence)
             }
         } else {
-            found = ColorDetector.find(pb, roi: r, config: colorConfig(pb, roi: r))
+            found = ColorDetector.find(pb, roi: r, config: colorConfig(pb, roi: r),
+                                       minDelta: Int(RedBaseline.shared.threshold()))
         }
 
         // Por debajo de 5 px de alto hace falta más confianza: mejor callar que mentir.
