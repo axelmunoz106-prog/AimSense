@@ -44,6 +44,13 @@ struct ArmView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Slider(value: $settings.fovDp, in: 25...80, step: 5)
+                        Toggle("Auto apuntado con predicción", isOn: $settings.predictAim)
+                        if settings.predictAim {
+                            Text(String(format: "Predicción %.0f ms", settings.predictMs))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Slider(value: $settings.predictMs, in: 0...250, step: 10)
+                        }
                     }
                 }
 

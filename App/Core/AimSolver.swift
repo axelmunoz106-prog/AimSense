@@ -50,13 +50,23 @@ final class AimSolver {
 
         let cross = Detector.shared.cross
         let b = t.box
-        var dx = b.midX - cross.x
-        var dy = b.midY - cross.y
-
-        // Adelanto por latencia medida, no constante.
-        let lead = CGFloat(Latency.median + 0.02)
-        dx += t.vx * lead
-        dy += t.vy * lead
+        // Auto apuntado con predicción: se guía al punto donde va a estar el
+        // enemigo dentro del tiempo de vuelo (latencia + adelanto), en el mismo
+        // espacio de detección del head. El adelanto se limita a poco más del
+        // tamaño del objetivo para que un salto de velocidad no dispare la mira.
+        let predict = Settings.shared.predictAim ? Settings.shared.predictMs / 1000.0 : 0
+        let horizon = Latency.median + 0.02 + predict
+        var ax = b.midX + t.vx * CGFloat(horizon)
+        var ay = b.midY + t.vy * CGFloat(horizon)
+        let maxShift = max(b.width, b.height) * 1.2
+        let sx = ax - b.midX, sy = ay - b.midY
+        let mag = hypot(sx, sy)
+        if mag > maxShift, mag > 0 {
+            ax = b.midX + sx / mag * maxShift
+            ay = b.midY + sy / mag * maxShift
+        }
+        var dx = ax - cross.x
+        var dy = ay - cross.y
 
         // Retroceso aprendido mientras se dispara.
         if firing {

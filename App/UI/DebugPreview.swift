@@ -12,6 +12,7 @@ struct DebugPreview: View {
     @State private var autoText = ""
     @State private var boxInfo: [String] = []
     @State private var bandStreak = 0
+    @State private var aimPoint: CGPoint?
 
     private var active: Binding<BandConfig> {
         switch band {
@@ -34,6 +35,14 @@ struct DebugPreview: View {
                                        height: b.0.height * g.size.height)
                                 .offset(x: b.0.minX * g.size.width,
                                         y: (1 - b.0.maxY) * g.size.height)
+                        }
+                    }
+                    GeometryReader { g in
+                        if let p = aimPoint {
+                            Circle()
+                                .stroke(Color.purple, lineWidth: 2)
+                                .frame(width: 12, height: 12)
+                                .position(x: p.x * g.size.width, y: (1 - p.y) * g.size.height)
                         }
                     }
                 }
@@ -173,6 +182,16 @@ struct DebugPreview: View {
         } else if found.isEmpty {
             autoText = autoBand ? "Auto: esperando enemigo…" : ""
             bandStreak = 0
+        }
+
+        // Punto de apuntado con predicción (mismo cálculo que AimSolver).
+        if Settings.shared.predictAim, let t = Tracker.shared.current.target {
+            let horizon = Latency.median + 0.02 + Settings.shared.predictMs / 1000.0
+            let x = min(1, max(0, t.box.midX + t.vx * CGFloat(horizon)))
+            let y = min(1, max(0, t.box.midY + t.vy * CGFloat(horizon)))
+            aimPoint = CGPoint(x: x, y: y)
+        } else {
+            aimPoint = nil
         }
 
         if let ctx = CGContext(data: nil, width: K.fw, height: K.fh, bitsPerComponent: 8,

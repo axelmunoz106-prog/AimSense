@@ -17,6 +17,11 @@ final class Settings: ObservableObject {
     /// Zona muerta del tono en grados (0,6 por defecto; 1,0 si el aim assist del
     /// propio CODM te arrastra).
     @Published var deadZoneDeg: Double
+    /// Auto apuntado con predicción: guía al punto donde va a estar el enemigo
+    /// (caja + velocidad × tiempo de vuelo) en vez de a la caja actual.
+    @Published var predictAim: Bool
+    /// Adelanto extra de la predicción en milisegundos (además de la latencia).
+    @Published var predictMs: Double
     /// Confirmar candidatos con OCR de la placa (se apaga para medir su coste).
     @Published var plateOCR: Bool
     /// El asistente está armado (vibra cuando hay objetivo).
@@ -59,6 +64,8 @@ final class Settings: ObservableObject {
         minScore = Float(d.object(forKey: "minScore") as? Double ?? 0.35)
         strength = d.object(forKey: "strength") as? Double ?? 0.8
         deadZoneDeg = d.object(forKey: "deadZone") as? Double ?? 0.6
+        predictAim = d.object(forKey: "predictAim") as? Bool ?? true
+        predictMs = d.object(forKey: "predictMs") as? Double ?? 120
         plateOCR = d.object(forKey: "plateOCR") as? Bool ?? true
         armed = false
         onboarded = d.bool(forKey: "onboarded")
@@ -77,6 +84,8 @@ final class Settings: ObservableObject {
         defaults.set(Double(minScore), forKey: "minScore")
         defaults.set(strength, forKey: "strength")
         defaults.set(deadZoneDeg, forKey: "deadZone")
+        defaults.set(predictAim, forKey: "predictAim")
+        defaults.set(predictMs, forKey: "predictMs")
         defaults.set(plateOCR, forKey: "plateOCR")
         defaults.set(onboarded, forKey: "onboarded")
     }
