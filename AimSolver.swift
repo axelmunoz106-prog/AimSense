@@ -1,0 +1,103 @@
+import Foundation
+import CoreGraphics
+import UIKit
+
+/// Convierte el objetivo del tracker en error angular y lo publica por los dos
+/// canales: tono continuo (Seeker) y pulso háptico. Además alimenta el modelo de
+/// retroceso mientras se dispara y guarda el último error para el contador.
+final class AimSolver {
+    static let shared = AimSolver()
+
+    private(set) var lastErrDeg: Double = 99
+
+    private let pan = PanStabilizer()
+    private var lastPan: Double = 0
+    private var hadTarget = false
+    private var lastLog: CFAbsoluteTime = 0
+
+    private init() {}
+
+    /// Prueba de los canales de salida sin detector: barre el error de lejos a
+    /// encima y vuelta. Debe oírse el tono subir y llegar los pulsos al final.
+    func probe() {
+        let steps = 90                     // 3 s a 30 Hz
+        for i in 0...steps {
+            let u = Double(i) / Double(steps)
+            let n = i <= steps / 2 ? u * 2 : (1 - u) * 2
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) / 30.0) {
+                Seeker.shared.update(norm: n, pan: 0, active: true)
+                if n > 0.55 {
+                    Feedback.shared.pulse(Float(n) * Float(Settings.shared.strength))
+                }
+                if i == steps { Seeker.shared.silence() }
+            }
+        }
+        Log.i("solve", "prueba de canal lanzada")
+    }
+
+    func update(target: Target?, firing: Bool, strength: Double) {
+        guard let t = target else {
+            if hadTarget { hadTarget = false; Log.i("solve", "objetivo perdido") }
+            lastErrDeg = 99
+            pan.reset()
+            lastPan = 0
+            Seeker.shared.silence()
+            return
+        }
+        if !hadTarget { hadTarget = true; Log.i("solve", "objetivo fijado") }
+
+        let cross = Detector.shared.cross
+        let b = t.box
+        var dx = b.midX - cross.x
+        var dy = b.midY - cross.y
+
+        // Adelanto por latencia medida, no constante.
+        let lead = CGFloat(Latency.median + 0.02)
+        dx += t.vx * lead
+        dy += t.vy * lead
+
+        // Retroceso aprendido mientras se dispara.
+        if firing {
+            dx *= 1.15
+            let start = FireDetector.shared.burstStart
+            let elapsed = start > 0 ? CFAbsoluteTimeGetCurrent() - start : 0
+            dy += CGFloat(RecoilModel.shared.bias(bucketTime: elapsed, elapsed: elapsed)) / CGFloat(K.fh)
+        }
+
+        // Con mira telescópica el FOV cae a ~20° y la amplitud baja un 40 %.
+        let scope = ScopeDetector.shared.update(Detector.shared.lastFrame)
+        let hFov = scope ? 20.0 : Detector.shared.hFov
+
+        let err = hypot(dx * CGFloat(hFov),
+                        dy * CGFloat(hFov) * CGFloat(K.fh) / CGFloat(K.fw))
+        lastErrDeg = Double(err)
+        FireDetector.shared.trackRecoil(anchorY: b.midY * CGFloat(K.fh))
+
+        // Por debajo de 5 px de alto: menos amplitud (mejor callar que mentir).
+        // En burst el margen se ensancha (×1,5): los tiros 2 y 3 siguen contando.
+        var dead = Settings.shared.deadZoneDeg
+        if firing { dead *= 1.5 }
+        var n = Seeker.normalize(lastErrDeg, dead: dead)
+        if scope { n *= 0.6 }
+        if b.height * CGFloat(K.fh) < 5 { n *= 0.7 }
+        if CFAbsoluteTimeGetCurrent() - lastLog > 3 {
+            lastLog = CFAbsoluteTimeGetCurrent()
+            Log.i("solve", String(format: "objetivo: error %.1f°, n %.2f, zona %.1f°",
+                                  lastErrDeg, n, dead))
+        }
+
+        // Paneo con histéresis: el lado cambia a los 3 frames o si el error supera
+        // 1,5°, y durante el burst se congela. El cambio se avisa con dos pulsos.
+        let halfFov = max(CGFloat(Settings.shared.fovDp) * UIScreen.main.scale / CGFloat(K.fw), 0.01)
+        pan.lock(firing)
+        let out = pan.filter(Double(dx / halfFov), jump: lastErrDeg > 1.5)
+        if out != lastPan, lastPan != 0 { Feedback.shared.doublePulse() }
+        lastPan = out
+
+        Seeker.shared.update(norm: n, pan: out, active: true)
+        if n > 0.55 {
+            let s = max(0.1, min(1.0, strength))
+            Feedback.shared.pulse(Float(n * s))
+        }
+    }
+}
