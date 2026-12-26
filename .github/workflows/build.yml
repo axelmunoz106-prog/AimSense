@@ -52,4 +52,10 @@ jobs:
             echo '```'
             grep -E 'error:' build.log | head -60
             echo '```'
+            if [ -f build/ipa/AimSense.ipa ]; then
+              echo '## IPA'
+              echo '```'
+              unzip -l build/ipa/AimSense.ipa | head -40
+              echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
