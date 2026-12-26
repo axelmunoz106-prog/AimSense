@@ -12,17 +12,38 @@ final class AimSolver {
 
     private let pan = PanStabilizer()
     private var lastPan: Double = 0
+    private var hadTarget = false
 
     private init() {}
 
+    /// Prueba de los canales de salida sin detector: barre el error de lejos a
+    /// encima y vuelta. Debe oírse el tono subir y llegar los pulsos al final.
+    func probe() {
+        let steps = 90                     // 3 s a 30 Hz
+        for i in 0...steps {
+            let u = Double(i) / Double(steps)
+            let n = i <= steps / 2 ? u * 2 : (1 - u) * 2
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) / 30.0) {
+                Seeker.shared.update(norm: n, pan: 0, active: true)
+                if n > 0.55 {
+                    Feedback.shared.pulse(Float(n) * Float(Settings.shared.strength))
+                }
+                if i == steps { Seeker.shared.silence() }
+            }
+        }
+        Log.i("solve", "prueba de canal lanzada")
+    }
+
     func update(target: Target?, firing: Bool, strength: Double) {
         guard let t = target else {
+            if hadTarget { hadTarget = false; Log.i("solve", "objetivo perdido") }
             lastErrDeg = 99
             pan.reset()
             lastPan = 0
             Seeker.shared.silence()
             return
         }
+        if !hadTarget { hadTarget = true; Log.i("solve", "objetivo fijado") }
 
         let cross = Detector.shared.cross
         let b = t.box

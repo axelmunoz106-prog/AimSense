@@ -157,6 +157,10 @@ struct CalibrarView: View {
                     sent = true
                 }
                 .buttonStyle(.borderedProminent)
+                Button("Probar canal (tono + vibración)") {
+                    AimSolver.shared.probe()
+                }
+                .buttonStyle(.bordered)
                 if sent {
                     Text("¿No los has notado? Revisa Ajustes › Sonidos y vibración › Vibración del sistema.")
                         .font(.caption)
