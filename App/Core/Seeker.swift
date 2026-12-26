@@ -80,9 +80,9 @@ final class Seeker {
     }
 
     /// Mapeo logarítmico con zona muerta
-    static func normalize(_ errDeg: Double) -> Double {
-        let dead = 0.6
-        guard errDeg > dead else { return 1 }
-        return min(1, log(errDeg / dead) / log(12.0 / dead))
+    static func normalize(_ errDeg: Double, dead: Double = 0.6) -> Double {
+        let d = max(0.2, dead)
+        guard errDeg > d else { return 1 }
+        return min(1, log(errDeg / d) / log(12.0 / d))
     }
 }

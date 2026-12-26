@@ -51,7 +51,10 @@ final class AimSolver {
         FireDetector.shared.trackRecoil(anchorY: b.midY * CGFloat(K.fh))
 
         // Por debajo de 5 px de alto: menos amplitud (mejor callar que mentir).
-        var n = Seeker.normalize(lastErrDeg)
+        // En burst el margen se ensancha (×1,5): los tiros 2 y 3 siguen contando.
+        var dead = Settings.shared.deadZoneDeg
+        if firing { dead *= 1.5 }
+        var n = Seeker.normalize(lastErrDeg, dead: dead)
         if scope { n *= 0.6 }
         if b.height * CGFloat(K.fh) < 5 { n *= 0.7 }
 

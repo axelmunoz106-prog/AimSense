@@ -24,5 +24,14 @@ final class Feedback {
         }
     }
 
+    /// Tres pulsos: el autodiagnóstico pasado y "probar vibración".
+    func triplePulse() {
+        for i in 0..<3 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16 * Double(i)) { [weak self] in
+                self?.pulse(0.85)
+            }
+        }
+    }
+
     func reset() { last = 0 }
 }

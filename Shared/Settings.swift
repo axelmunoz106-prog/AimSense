@@ -12,6 +12,9 @@ final class Settings: ObservableObject {
     @Published var minScore: Float
     /// Fuerza del Aim Assist, 0.1 a 1.0.
     @Published var strength: Double
+    /// Zona muerta del tono en grados (0,6 por defecto; 1,0 si el aim assist del
+    /// propio CODM te arrastra).
+    @Published var deadZoneDeg: Double
     /// El asistente está armado (vibra cuando hay objetivo).
     @Published var armed: Bool
     /// Ya pasó por el onboarding.
@@ -50,6 +53,7 @@ final class Settings: ObservableObject {
         fovDp = d.object(forKey: "fovDp") as? Double ?? 40
         minScore = Float(d.object(forKey: "minScore") as? Double ?? 0.35)
         strength = d.object(forKey: "strength") as? Double ?? 0.8
+        deadZoneDeg = d.object(forKey: "deadZone") as? Double ?? 0.6
         armed = false
         onboarded = d.bool(forKey: "onboarded")
 
@@ -65,6 +69,7 @@ final class Settings: ObservableObject {
         defaults.set(fovDp, forKey: "fovDp")
         defaults.set(Double(minScore), forKey: "minScore")
         defaults.set(strength, forKey: "strength")
+        defaults.set(deadZoneDeg, forKey: "deadZone")
         defaults.set(onboarded, forKey: "onboarded")
     }
 }

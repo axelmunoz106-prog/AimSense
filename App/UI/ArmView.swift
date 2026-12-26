@@ -35,6 +35,10 @@ struct ArmView: View {
                         Text(String(format: "AIM ASSIST %d%%", Int(settings.strength * 100)))
                             .font(.headline)
                         Slider(value: $settings.strength, in: 0.1...1.0, step: 0.05)
+                        Text(String(format: "Zona muerta %.1f°", settings.deadZoneDeg))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Slider(value: $settings.deadZoneDeg, in: 0.4...2.0, step: 0.1)
                     }
                 }
 
@@ -129,7 +133,7 @@ struct CalibrarView: View {
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                 Button("Probar vibración") {
-                    Haptics.shared.pulse(0.9)
+                    Feedback.shared.triplePulse()
                     Seeker.shared.update(norm: 0.6, pan: 0, active: true)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { Seeker.shared.silence() }
                     sent = true

@@ -15,7 +15,7 @@ struct OnboardingView: View {
                 }
                 Section("Comprueba la vibración") {
                     Button("Probar ahora") {
-                        Haptics.shared.pulse(0.9)
+                        Feedback.shared.triplePulse()
                         Seeker.shared.update(norm: 0.6, pan: 0, active: true)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { Seeker.shared.silence() }
                         tested = true

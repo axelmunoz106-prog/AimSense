@@ -124,6 +124,7 @@ final class ArmController: ObservableObject {
                 } else {
                     state = .armed
                     note = "En partida"
+                    Feedback.shared.triplePulse()
                     // Si este mapa ya se calibró, se aplican sus umbrales.
                     if let h = MatchDetector.shared.mapHash,
                        let c = MapPresets.shared.load(h) {
