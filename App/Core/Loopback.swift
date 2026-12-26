@@ -108,7 +108,7 @@ final class LoopbackServer {
     private func writeAll(_ fd: Int32, _ p: UnsafeRawPointer, _ n: Int) -> Bool {
         var off = 0
         while off < n {
-            let r = send(fd, p.advanced(by: off), n - off, 0)
+            let r = Darwin.send(fd, p.advanced(by: off), n - off, 0)
             if r <= 0 {
                 if errno == EWOULDBLOCK || errno == EAGAIN { return false }
                 lock.lock()
