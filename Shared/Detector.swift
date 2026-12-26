@@ -470,8 +470,12 @@ final class Detector {
             var x = x0
             while x < x1 {
                 let p = base.advanced(by: y * rb + x * 4).assumingMemoryBound(to: UInt8.self)
-                let luma = (Int(p[0]) + Int(p[1]) + Int(p[2])) / 3
-                if luma > 175 { bright += 1 }
+                let b = Int(p[0]), g = Int(p[1]), r = Int(p[2])
+                let luma = (r + g + b) / 3
+                let sat = max(r, max(g, b)) - min(r, min(g, b))
+                // Texto claro, o rojo/azul vivo: las placas de nombre de CODM van
+                // en el color del equipo, no siempre en blanco.
+                if luma > 170 || (max(r, max(g, b)) > 150 && sat > 60) { bright += 1 }
                 total += 1
                 x += 1
             }

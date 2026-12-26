@@ -17,6 +17,7 @@ final class MatchDetector {
     private var above = 0, below = 0
     private var sinceFlip: CFAbsoluteTime = 0
     private var n = 0
+    private var lastAmmoSearch: CFAbsoluteTime = 0
     var onChange: ((MatchState) -> Void)?
     /// Huella del minimapa: identifica el mapa para sus presets de umbrales.
     private(set) var mapHash: UInt32?
@@ -31,6 +32,7 @@ final class MatchDetector {
         above = 0; below = 0
         sinceFlip = 0
         n = 0
+        lastAmmoSearch = 0
     }
 
     /// Llamado desde FrameConsumer cada frame
@@ -113,6 +115,20 @@ final class MatchDetector {
     }
 
     private func ammoDigits(_ pb: CVPixelBuffer) -> Bool {
+        if digits(pb, Settings.shared.ammoCrop) { return true }
+        // Si el recorte guardado no encuentra dígitos, se busca el contador por
+        // la banda inferior del cuadro y, si se confirma, se guarda ese recorte:
+        // así se ajusta solo al HUD real de cada versión o modo.
+        let now = CFAbsoluteTimeGetCurrent()
+        guard now - lastAmmoSearch > 2.0 else { return false }
+        lastAmmoSearch = now
+        guard let box = findAmmo(pb), digits(pb, box) else { return false }
+        Settings.shared.ammoCrop = box
+        Log.i("partida", "contador de munición localizado: x \(String(format: "%.2f", box.minX)) y \(String(format: "%.2f", box.minY)) w \(String(format: "%.2f", box.width)) h \(String(format: "%.2f", box.height))")
+        return true
+    }
+
+    private func digits(_ pb: CVPixelBuffer, _ crop: CGRect) -> Bool {
         var found = false
         let req = VNRecognizeTextRequest { r, _ in
             let obs = (r as? VNRecognizeTextRequest)?.results ?? []
@@ -121,9 +137,33 @@ final class MatchDetector {
                 .compactMap { Int($0) }.isEmpty == false
         }
         req.recognitionLevel = .fast
-        req.regionOfInterest = Settings.shared.ammoCrop
+        req.regionOfInterest = crop
         try? VNImageRequestHandler(cvPixelBuffer: pb, options: [:]).perform([req])
         return found
+    }
+
+    /// Busca en la banda inferior (donde CODM pone la munición) una observación
+    /// que sea solo números y devuelve un recorte con margen a su alrededor.
+    private func findAmmo(_ pb: CVPixelBuffer) -> CGRect? {
+        var boxes: [CGRect] = []
+        let req = VNRecognizeTextRequest { r, _ in
+            for o in ((r as? VNRecognizeTextRequest)?.results ?? []) {
+                guard let s = o.topCandidates(1).first?.string else { continue }
+                guard s.contains(where: { $0.isNumber }) else { continue }
+                // Solo números, "/" y separadores: fuera marcadores de tiempo o
+                // textos con letras.
+                guard s.count <= 10, s.allSatisfy({ $0.isNumber || $0 == "/" || $0 == "-" || $0 == " " || $0 == "." || $0 == "," }) else { continue }
+                boxes.append(o.boundingBox)
+            }
+        }
+        req.recognitionLevel = .fast
+        req.regionOfInterest = CGRect(x: 0, y: 0, width: 1, height: 0.22)
+        try? VNImageRequestHandler(cvPixelBuffer: pb, options: [:]).perform([req])
+        guard let first = boxes.first else { return nil }
+        let full = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let r = first.insetBy(dx: -0.05, dy: -0.03).intersection(full)
+        guard r.width >= 0.05, r.height >= 0.03 else { return nil }
+        return r
     }
 
     /// Muestrea un rectángulo normalizado con origen abajo-izquierda (coords Vision).
