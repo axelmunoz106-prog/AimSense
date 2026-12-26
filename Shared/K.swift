@@ -1,9 +1,10 @@
 import Foundation
+import Security
 
 /// Constantes del bus que comparten la app y la extensión de difusión.
 enum K {
-    /// Grupo de aplicaciones. Se busca entre el fijo y los derivados del bundle
-    /// id: si la firma usa otro App ID, el contenedor se encuentra igualmente.
+    /// Grupo de aplicaciones: primero el que diga la firma (entitlements reales),
+    /// luego los derivados del bundle id. Si la firma usa otro App ID, se encuentra.
     static let group = resolveGroup()
 
     /// Tamaño al que se encaja cada frame de la difusión: 640 px basta para ver
@@ -16,17 +17,30 @@ enum K {
     static let busBytes = headerSize + slots * fbytes
     static let busFile = "bus.bin"
 
+    /// Grupos que el binario firmado lleva de verdad en sus entitlements.
+    static func entitledGroups() -> [String] {
+        guard let task = SecTaskCreateFromSelf(nil),
+              let v = SecTaskCopyValueForEntitlement(task, "com.apple.security.application-groups" as CFString, nil)
+        else { return [] }
+        return (v as? [String]) ?? []
+    }
+
     private static func resolveGroup() -> String {
         let fixed = "group.com.tudominio.aimsense"
+        for g in entitledGroups()
+        where FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g) != nil {
+            return g
+        }
         let bid = Bundle.main.bundleIdentifier ?? ""
         var cands = [fixed]
         if bid.hasSuffix(".Broadcast") {
             cands.append("group." + String(bid.dropLast(".Broadcast".count)))
         }
         if !bid.isEmpty { cands.append("group." + bid) }
-        for c in cands where FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: c) != nil {
-            return c
+        cands.append(contentsOf: entitledGroups())
+        for g in cands
+        where FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g) != nil {
+            return g
         }
         return fixed
     }

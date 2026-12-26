@@ -42,13 +42,19 @@ enum CODM {
     /// Pide a LaunchServices que lance CODM. Se llama una vez, al armar.
     @discardableResult
     static func open() -> Bool {
-        guard let id = bundleID, let ws = workspace() else {
-            Log.w("codm", "open: sin bundle id o sin LaunchServices")
+        guard let ws = workspace() else {
+            Log.w("codm", "open: sin LaunchServices")
             return false
         }
-        let ok = bool(ws, "openApplicationWithBundleID:", id as NSString) ?? false
-        Log.i("codm", "abrir \(id): \(ok ? "ok" : "falló")")
-        return ok
+        // Si no se pudo detectar, se prueban los conocidos: abrir el que exista.
+        var ids = known
+        if let id = bundleID { ids = [id] + known.filter { $0 != id } }
+        for id in ids {
+            let ok = bool(ws, "openApplicationWithBundleID:", id as NSString) ?? false
+            Log.i("codm", "abrir \(id): \(ok ? "ok" : "falló")")
+            if ok { return true }
+        }
+        return false
     }
 
     /// Vuelve a mirar si está instalado (por si lo instalan con la app abierta).

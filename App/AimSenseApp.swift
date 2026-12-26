@@ -8,7 +8,7 @@ struct AimSenseApp: App {
         Haptics.shared.start()
         Seeker.shared.start()
         Detector.shared.refreshFov()
-        Log.i("app", "arranque · grupo \(K.group) · bus \(SharedBus.shared.header != nil ? "ok" : "sin App Group") · CODM \(CODM.bundleID ?? "no encontrado") · modelo \(Detector.shared.modelReady ? "sí" : "no")")
+        Log.i("app", "arranque · entitlements \(K.entitledGroups()) · grupo \(K.group) · bus \(SharedBus.shared.header != nil ? "ok" : "sin App Group") · CODM \(CODM.bundleID ?? "no encontrado") · modelo \(Detector.shared.modelReady ? "sí" : "no")")
     }
 
     var body: some Scene {
