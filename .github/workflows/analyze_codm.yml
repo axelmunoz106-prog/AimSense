@@ -1,8 +1,8 @@
 name: Analizar IPA CODM
 
 # Solo a mano: descarga el IPA descifrado de CODM y saca la estructura, los
-# Info.plist, textos y configuraciones útiles para AimSense. El IPA no se
-# guarda en el repo; los resultados salen en el resumen y como artifact.
+# Info.plist, clases, bundles y datos útiles para AimSense. El IPA no se guarda
+# en el repo; los resultados salen en el resumen y como artifact.
 on:
   workflow_dispatch:
     inputs:
@@ -48,6 +48,7 @@ jobs:
           set -euo pipefail
           python3 -m pip install --quiet --user UnityPy >> deep.log 2>&1 || true
           python3 tools/ipa_deep.py ipa/codm.ipa out | tee -a deep.log || echo "fallo el analisis a fondo" >> deep.log
+          python3 tools/ipa_deep2.py ipa/codm.ipa out | tee -a deep.log || echo "fallo la tercera pasada" >> deep.log
           ls -la out | head -30
 
       - name: Subir los hallazgos
@@ -62,3 +63,4 @@ jobs:
         run: |
           { echo '## Hallazgos'; echo '```'; head -c 190000 out/hallazgos.md 2>/dev/null || cat scan.log; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           { echo '## Análisis a fondo'; echo '```'; head -c 190000 out/deep.md 2>/dev/null || tail -80 deep.log; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '## Clases y bundles'; echo '```'; head -c 190000 out/deep2.md 2>/dev/null || tail -80 deep.log; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
