@@ -29,10 +29,8 @@ jobs:
           if [ -z "$URL" ]; then
             URL="https://store-na-phx-3.gofile.io/download/web/649d939f-46f0-4e38-86b7-0bdb42567fc3/com.activision.callofduty.shooter-1.0.59-Decrypted.ipa"
           fi
-          TOKEN="$GOFILE_TOKEN"
-          [ -n "$TOKEN" ] || TOKEN=4WrGlMcVQfHMl6u2MAsvk34P8ek05LFx
           echo "Descargando $URL"
-          curl -fL --retry 3 --retry-delay 5 -H "Cookie: accountToken=$TOKEN" \
+          curl -fL --retry 3 --retry-delay 5 -H "Cookie: accountToken=${GOFILE_TOKEN:-4WrGlMcVQfHMl6u2MAsvk34P8ek05LFx}" \
             -o ipa/codm.ipa "$URL"
           ls -lh ipa/codm.ipa
           head -c 2 ipa/codm.ipa | od -c | head -1
@@ -45,6 +43,13 @@ jobs:
           python3 tools/ipa_scan.py ipa/codm.ipa out | tee scan.log
           du -sh out && ls -la out out/extractos | head -40
 
+      - name: Analizar a fondo
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet --user UnityPy >> deep.log 2>&1 || true
+          python3 tools/ipa_deep.py ipa/codm.ipa out | tee -a deep.log || echo "fallo el analisis a fondo" >> deep.log
+          ls -la out | head -30
+
       - name: Subir los hallazgos
         uses: actions/upload-artifact@v4
         with:
@@ -56,3 +61,4 @@ jobs:
         if: always()
         run: |
           { echo '## Hallazgos'; echo '```'; head -c 190000 out/hallazgos.md 2>/dev/null || cat scan.log; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '## Análisis a fondo'; echo '```'; head -c 190000 out/deep.md 2>/dev/null || tail -80 deep.log; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
