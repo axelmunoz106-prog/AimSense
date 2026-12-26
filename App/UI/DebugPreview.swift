@@ -48,7 +48,7 @@ struct DebugPreview: View {
                     slider("Paso", active.step, 2...10)
                     slider("Ancho mín.", active.wMin, 2...40)
                     slider("Alto mín.", active.hMin, 1...20)
-                    slider("Densidad", Binding(get: { Double(active.wrappedValue.minDensity) * 100 },
+                    slider("Densidad", Binding(get: { Int(Double(active.wrappedValue.minDensity) * 100) },
                         set: { active.wrappedValue.minDensity = Float($0) / 100 }), 5...40)
                 }
 
