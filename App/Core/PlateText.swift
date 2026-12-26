@@ -3,7 +3,7 @@ import CoreVideo
 import CoreGraphics
 
 /// Confirmación por texto: una placa real tiene nombre; un skin rojo, no.
-/// Pasa OCR solo a los candidatos y descarta los que no den texto en 2 intentos.
+/// Pasa OCR solo a los candidatos y descarta los que no den texto en 3 intentos.
 /// El resultado de cada caja se guarda 0,4 s: no se repite OCR 30 veces por segundo.
 final class PlateText {
     static let shared = PlateText()
@@ -26,7 +26,7 @@ final class PlateText {
         let now = CFAbsoluteTimeGetCurrent()
 
         if let t = okCache[k], now - t < ttl { return true }
-        if let t = missCache[k], now - t < ttl { return (misses[k] ?? 0) < 2 }
+        if let t = missCache[k], now - t < ttl { return (misses[k] ?? 0) < 3 }
 
         if hasText(pb, box) {
             misses[k] = nil
@@ -36,7 +36,7 @@ final class PlateText {
         missCache[k] = now
         let n = (misses[k] ?? 0) + 1
         misses[k] = n
-        return n < 2
+        return n < 3
     }
 
     private func key(_ b: CGRect) -> String {

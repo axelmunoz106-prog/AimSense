@@ -10,7 +10,6 @@ struct ArmView: View {
     @State private var showCalibrar = false
     @State private var showLog = false
     @State private var broadcasting = false
-    @State private var codmInstalled = false
     @State private var codmFront = false
     @State private var codmFrontKnown = false
 
@@ -41,6 +40,10 @@ struct ArmView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Slider(value: $settings.deadZoneDeg, in: 0.4...2.0, step: 0.1)
+                        Text(String(format: "Campo de detección %d pt (radio desde la mira)", Int(settings.fovDp)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Slider(value: $settings.fovDp, in: 25...80, step: 5)
                     }
                 }
 
@@ -76,8 +79,9 @@ struct ArmView: View {
 
                 Section("Estado") {
                     LabeledContent("Bus", value: SharedBus.shared.header != nil ? "ok" : "tcp (sin App Group)")
-                    LabeledContent("CODM", value: codmInstalled ? "instalado" : "no encontrado")
-                    LabeledContent("CODM al frente", value: codmFrontKnown ? (codmFront ? "sí" : "no") : "—")
+                    LabeledContent("CODM", value: CODM.isInstalled ? "instalado" : "se detecta al abrir")
+                    LabeledContent("CODM al frente", value: codmFrontKnown ? (codmFront ? "sí" : "no")
+                        : (arm.state == .armed ? "sí (en partida)" : "—"))
                     LabeledContent("Fuego", value: diag.firing ? "sí" : "no")
                     LabeledContent("Modo", value: Detector.shared.modelReady ? "modelo" : "color")
                     LabeledContent("Detector", value: String(format: "%.1f ms", diag.ms))
@@ -109,6 +113,9 @@ struct ArmView: View {
                     Button("Calibrar") { showCalibrar = true }
                     Button("Debug") { showDebug = true }
                     Button("Registros") { showLog = true }
+                    Text("AimSense \(K.version)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("AimSense")
@@ -124,11 +131,12 @@ struct ArmView: View {
             }
             .task {
                 CODM.refresh()
-                codmInstalled = CODM.isInstalled
+                _ = CODM.bundleID
                 while !Task.isCancelled {
                     broadcasting = SharedBus.shared.writerActive
                     codmFrontKnown = FrontmostApp.bundleID != nil
                     codmFront = FrontmostApp.isCODM
+                    _ = CODM.bundleID
                     try? await Task.sleep(nanoseconds: 500_000_000)
                 }
             }

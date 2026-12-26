@@ -13,6 +13,7 @@ final class AimSolver {
     private let pan = PanStabilizer()
     private var lastPan: Double = 0
     private var hadTarget = false
+    private var lastLog: CFAbsoluteTime = 0
 
     private init() {}
 
@@ -67,7 +68,8 @@ final class AimSolver {
         let scope = ScopeDetector.shared.update(Detector.shared.lastFrame)
         let hFov = scope ? 20.0 : Detector.shared.hFov
 
-        let err = hypot(dx, dy) * (CGFloat(hFov) / max(b.width, 0.001))
+        let err = hypot(dx * CGFloat(hFov),
+                        dy * CGFloat(hFov) * CGFloat(K.fh) / CGFloat(K.fw))
         lastErrDeg = Double(err)
         FireDetector.shared.trackRecoil(anchorY: b.midY * CGFloat(K.fh))
 
@@ -78,6 +80,11 @@ final class AimSolver {
         var n = Seeker.normalize(lastErrDeg, dead: dead)
         if scope { n *= 0.6 }
         if b.height * CGFloat(K.fh) < 5 { n *= 0.7 }
+        if CFAbsoluteTimeGetCurrent() - lastLog > 3 {
+            lastLog = CFAbsoluteTimeGetCurrent()
+            Log.i("solve", String(format: "objetivo: error %.1f°, n %.2f, zona %.1f°",
+                                  lastErrDeg, n, dead))
+        }
 
         // Paneo con histéresis: el lado cambia a los 3 frames o si el error supera
         // 1,5°, y durante el burst se congela. El cambio se avisa con dos pulsos.

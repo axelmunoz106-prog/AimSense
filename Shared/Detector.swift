@@ -99,23 +99,27 @@ final class Detector {
                               score: o.confidence)
             }
         } else {
-            found = ColorDetector.find(pb, roi: r, config: colorConfig(pb, roi: r))
+            found = ColorDetector.find(pb, roi: r, config: colorConfig(pb, roi: r),
+                                       minDelta: Int(RedBaseline.shared.threshold()))
         }
 
         // Por debajo de 5 px de alto hace falta más confianza: mejor callar que mentir.
         found = found.filter { $0.box.height * CGFloat(K.fh) >= 5 || $0.score >= 0.7 }
 
-        // Persistencia: 3 de los últimos 5 frames en la misma zona.
-        found = Persistence.shared.keep(found)
+        // Persistencia: 3 de los últimos 5 frames en la misma zona. Al disparar se
+        // pide menos (2 de 5) para enganchar al enemigo antes.
+        let firing = FireDetector.shared.isFiring
+        found = Persistence.shared.keep(found, need: firing ? 2 : 3)
 
-        // Confirmación por texto: una placa real tiene nombre. Solo en cajas
-        // grandes (a 60 m la placa son 4 px y el OCR no lee: no se descarta por
-        // eso), como mucho dos OCR por frame, y solo si el detector va holgado.
-        if !found.isEmpty, Settings.shared.plateOCR, detectMs < 22 {
+        // Confirmación por texto: una placa real tiene nombre. Solo se aplica a
+        // cajas grandes (≥ 14 px de alto): a lo lejos el OCR no lee y no puede
+        // descartar al enemigo. Como mucho dos OCR por frame y solo si el
+        // detector va holgado. Al disparar se salta: ni retrasa ni descarta.
+        if !found.isEmpty, Settings.shared.plateOCR, !firing, detectMs < 22 {
             let ranked = found.sorted { $0.score > $1.score }
             var kept: [Target] = []
             for (i, t) in ranked.enumerated() {
-                let tall = t.box.height * CGFloat(K.fh) >= 10
+                let tall = t.box.height * CGFloat(K.fh) >= 14
                 if i < 2, tall, !PlateText.shared.confirm(pb, t.box) { continue }
                 kept.append(t)
             }

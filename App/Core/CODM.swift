@@ -33,7 +33,7 @@ enum CODM {
             Log.i("codm", "encontrado por nombre \(any)")
             return cached
         }
-        Log.w("codm", "no encontrado entre \(ids.count) apps instaladas")
+        Log.w("codm", "sin lista de LaunchServices (\(ids.count) apps): se probará al abrir")
         return nil
     }
 
@@ -56,6 +56,7 @@ enum CODM {
                 // Si abrió, existe: se da por encontrado aunque la lista venga vacía.
                 cached = id
                 probed = true
+                Log.i("codm", "instalado: \(id)")
                 return true
             }
         }

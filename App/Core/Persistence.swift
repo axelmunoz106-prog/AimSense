@@ -11,11 +11,21 @@ final class Persistence {
 
     func reset() { hist = [] }
 
-    func keep(_ c: [Target]) -> [Target] {
+    func keep(_ c: [Target], need: Int = 3) -> [Target] {
         hist.append(c.map(\.box))
         if hist.count > 5 { hist.removeFirst() }
         return c.filter { t in
-            hist.filter { f in f.contains { $0.iou(t.box) > 0.2 } }.count >= 3
+            hist.filter { f in f.contains { same($0, t.box) } }.count >= need
         }
+    }
+
+    /// Dos cajas son el mismo candidato si se solapan o, cuando son de pocos
+    /// píxeles (el muestreo las mueve y el IoU cae a cero), si el centro cae en
+    /// la misma zona.
+    private func same(_ a: CGRect, _ b: CGRect) -> Bool {
+        if a.iou(b) > 0.2 { return true }
+        let r = max(max(a.width, a.height), max(b.width, b.height))
+        guard r < 0.06 else { return false }
+        return hypot(a.midX - b.midX, a.midY - b.midY) < max(r * 1.2, 0.012)
     }
 }

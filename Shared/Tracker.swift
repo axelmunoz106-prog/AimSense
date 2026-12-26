@@ -63,9 +63,9 @@ final class Tracker {
             t.vy = vy
             cur = t
             lastSeen = now
-        } else if var t = cur, now - lastSeen < 0.45 {
-            // Hueco corto de detección: se mantiene el objetivo para que el tono
-            // y el pulso no parpadeen en cada frame sin detección.
+        } else if var t = cur, now - lastSeen < 1.0 {
+            // Hueco de detección (humo, recarga, un frame malo): se mantiene el
+            // objetivo hasta 1 s para que el tono y el pulso no parpadeen.
             t.vx = vx
             t.vy = vy
             cur = t

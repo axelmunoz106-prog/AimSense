@@ -24,6 +24,11 @@ struct BandConfig: Codable {
 
     static let far = BandConfig(enabled: true, step: 3, rMin: 108, delta: 40, minCells: 3,
         wMin: 4, wMax: 11, hMin: 2, hMax: 6, minAspect: 1.3, roiScale: 0.42, minDensity: 0.20)
+
+    /// Barrido general de la ROI: cubre los tamaños que caen entre dos bandas
+    /// para que un enemigo se detecte mida lo que mida.
+    static let sweep = BandConfig(enabled: true, step: 3, rMin: 105, delta: 38, minCells: 2,
+        wMin: 4, wMax: 640, hMin: 2, hMax: 160, minAspect: 1.3, roiScale: 1.0, minDensity: 0.12)
 }
 
 struct ColorConfig: Codable {
@@ -46,9 +51,10 @@ struct ColorConfig: Codable {
 
 enum ColorDetector {
 
-    /// Busca en las tres bandas (largas al centro, cortas en todo el campo) y
-    /// fusiona el resultado con supresión de solapamiento.
-    static func find(_ pb: CVPixelBuffer, roi: CGRect, config: ColorConfig) -> [Target] {
+    /// Busca en las tres bandas (largas al centro, cortas en todo el campo), pasa
+    /// el barrido general y fusiona el resultado con supresión de solapamiento.
+    static func find(_ pb: CVPixelBuffer, roi: CGRect, config: ColorConfig,
+                     minDelta: Int = 0) -> [Target] {
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(pb) else { return [] }
@@ -61,6 +67,9 @@ enum ColorDetector {
             let sub = center(roi, band.roiScale)
             all += scan(base, rb, w, h, sub, band)
         }
+        var sweep = BandConfig.sweep
+        sweep.delta = max(sweep.delta, minDelta)
+        all += scan(base, rb, w, h, roi, sweep)
         return merge(all, iou: config.mergeIoU)
     }
 

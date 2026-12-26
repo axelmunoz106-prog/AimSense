@@ -72,7 +72,7 @@ final class Seeker {
     func update(norm: Double, pan p: Double, active: Bool) {
         let n = max(0, min(1, norm))
         let f = 300 + n * 820
-        let a = active ? 0.02 + n * 0.10 : 0
+        let a = active ? 0.03 + n * 0.12 : 0
         lock.withLock { $0 = (f, a, max(-1, min(1, p))) }
         duck(active && n > 0.45)
     }
@@ -87,10 +87,10 @@ final class Seeker {
         try? s.setCategory(.playback, options: on ? [.mixWithOthers, .duckOthers] : [.mixWithOthers])
     }
 
-    /// Mapeo logarítmico con zona muerta
+    /// Mapeo logarítmico con zona muerta: 1 encima del objetivo, 0 a 12° o más.
     static func normalize(_ errDeg: Double, dead: Double = 0.6) -> Double {
         let d = max(0.2, dead)
         guard errDeg > d else { return 1 }
-        return min(1, log(errDeg / d) / log(12.0 / d))
+        return max(0, 1 - log(errDeg / d) / log(12.0 / d))
     }
 }

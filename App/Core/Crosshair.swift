@@ -2,7 +2,9 @@ import CoreVideo
 import CoreGraphics
 
 enum Crosshair {
-    /// Centroide de píxeles de alto contraste en el centro. Devuelve nil si no hay cruz clara.
+    /// Centroide de píxeles de alto contraste alrededor del centro exacto. Si el
+    /// racimo se aleja más de 14 px, lo que se ve son enemigos o efectos y no la
+    /// cruz: se devuelve nil y el pipeline usa el centro geométrico.
     static func find(_ pb: CVPixelBuffer) -> CGPoint? {
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
@@ -10,7 +12,7 @@ enum Crosshair {
 
         let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
         let rb = CVPixelBufferGetBytesPerRow(pb)
-        let cx = w / 2, cy = h / 2, half = 55
+        let cx = w / 2, cy = h / 2, half = 24
         var sx = 0, sy = 0, n = 0
 
         var y = max(0, cy - half)
@@ -27,7 +29,9 @@ enum Crosshair {
             y += 2
         }
         guard n >= 8 else { return nil }
-        return CGPoint(x: CGFloat(sx) / CGFloat(n) / CGFloat(w),
-                       y: 1 - CGFloat(sy) / CGFloat(n) / CGFloat(h))
+        let fx = CGFloat(sx) / CGFloat(n) / CGFloat(w)
+        let fy = 1 - CGFloat(sy) / CGFloat(n) / CGFloat(h)
+        guard abs(fx - 0.5) * CGFloat(w) < 14, abs((1 - fy) - 0.5) * CGFloat(h) < 14 else { return nil }
+        return CGPoint(x: fx, y: fy)
     }
 }

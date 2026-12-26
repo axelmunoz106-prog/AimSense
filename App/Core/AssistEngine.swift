@@ -8,6 +8,7 @@ final class AssistEngine {
 
     private let queue = DispatchQueue(label: "com.tudominio.aimsense.engine", qos: .userInitiated)
     private var timer: DispatchSourceTimer?
+    private var lastFront = ""
 
     var running: Bool { timer != nil }
 
@@ -78,10 +79,15 @@ final class AssistEngine {
             return
         }
         if let front = FrontmostApp.bundleID, let id = CODM.bundleID, front != id {
+            if lastFront != front {
+                lastFront = front
+                Log.w("motor", "al frente \(front), no \(id): sin guiado")
+            }
             Tracker.shared.reset()
             Seeker.shared.silence()
             return
         }
+        lastFront = ""
         AimSolver.shared.update(target: Tracker.shared.current.target,
                                 firing: FireDetector.shared.isFiring,
                                 strength: Settings.shared.strength)

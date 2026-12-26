@@ -52,7 +52,7 @@ final class Settings: ObservableObject {
     private init() {
         let d = UserDefaults(suiteName: K.group) ?? .standard
         defaults = d
-        fovDp = d.object(forKey: "fovDp") as? Double ?? 40
+        fovDp = d.object(forKey: "fovDp") as? Double ?? 55
         minScore = Float(d.object(forKey: "minScore") as? Double ?? 0.35)
         strength = d.object(forKey: "strength") as? Double ?? 0.8
         deadZoneDeg = d.object(forKey: "deadZone") as? Double ?? 0.6
