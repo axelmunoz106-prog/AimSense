@@ -9,6 +9,8 @@ struct DebugPreview: View {
     @State private var band = 1          // 0 cerca · 1 media · 2 lejos
     @State private var autoBand = true
     @State private var auto = true
+    @State private var autoText = ""
+    @State private var boxInfo: [String] = []
 
     private var active: Binding<BandConfig> {
         switch band {
@@ -38,10 +40,17 @@ struct DebugPreview: View {
 
                 Text("\(boxes.count) cajas · \(boxes.filter { $0.1 == "lejos" }.count) lejos")
                     .font(.caption)
+                if !autoText.isEmpty {
+                    Text(autoText).font(.caption2).foregroundStyle(.secondary)
+                }
+                ForEach(boxInfo, id: \.self) { line in
+                    Text(line).font(.caption2).foregroundStyle(.secondary)
+                }
 
                 Picker("Banda", selection: $band) {
                     Text("cerca").tag(0); Text("media").tag(1); Text("lejos").tag(2)
                 }.pickerStyle(.segmented)
+                .disabled(autoBand)
                 Toggle("Banda automática (según el enemigo)", isOn: $autoBand)
 
                 Group {
@@ -129,9 +138,17 @@ struct DebugPreview: View {
             active.wrappedValue = b
         }
 
-        let found = ColorDetector.find(pb, roi: roi, config: cfg)
+        let found = ColorDetector.find(pb, roi: roi, config: cfg,
+                                       minDelta: Int(RedBaseline.shared.threshold()))
         boxes = found.map {
             ($0.box, ColorTuner.inferBand(boxHeightPx: Int($0.box.height * CGFloat(K.fh))))
+        }
+        // Cada caja con su tamaño, banda y posición en pantalla.
+        boxInfo = found.sorted { $0.box.height > $1.box.height }.prefix(3).enumerated().map { i, t in
+            let hp = Int(t.box.height * CGFloat(K.fh)), wp = Int(t.box.width * CGFloat(K.fw))
+            let b = ColorTuner.inferBand(boxHeightPx: hp)
+            let px = Int(t.box.midX * 100), py = Int((1 - t.box.midY) * 100)
+            return "caja \(i + 1): \(wp)×\(hp) px → \(b) · x \(px)% y \(py)%"
         }
         // Banda automática: la del enemigo más grande detectado (cuanto más alta
         // la caja en pantalla, más cerca está).
@@ -139,6 +156,10 @@ struct DebugPreview: View {
             let hpx = Int(best.box.height * CGFloat(K.fh))
             let b = hpx <= 6 ? 2 : (hpx <= 12 ? 1 : 0)
             if b != band { band = b }
+            let names = ["cerca", "media", "lejos"]
+            autoText = "Auto: \(names[b]) · alto \(hpx) px"
+        } else if found.isEmpty {
+            autoText = autoBand ? "Auto: esperando enemigo…" : ""
         }
 
         if let ctx = CGContext(data: nil, width: K.fw, height: K.fh, bitsPerComponent: 8,
