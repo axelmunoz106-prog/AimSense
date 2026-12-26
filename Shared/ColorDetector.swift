@@ -27,8 +27,8 @@ struct BandConfig: Codable {
 
     /// Barrido general de la ROI: cubre los tamaños que caen entre dos bandas
     /// para que un enemigo se detecte mida lo que mida.
-    static let sweep = BandConfig(enabled: true, step: 3, rMin: 105, delta: 38, minCells: 2,
-        wMin: 4, wMax: 640, hMin: 2, hMax: 160, minAspect: 1.3, roiScale: 1.0, minDensity: 0.12)
+    static let sweep = BandConfig(enabled: true, step: 3, rMin: 100, delta: 34, minCells: 2,
+        wMin: 4, wMax: 640, hMin: 2, hMax: 160, minAspect: 1.25, roiScale: 1.0, minDensity: 0.10)
 }
 
 struct ColorConfig: Codable {

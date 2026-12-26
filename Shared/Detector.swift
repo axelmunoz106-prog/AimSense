@@ -103,13 +103,15 @@ final class Detector {
                                        minDelta: Int(RedBaseline.shared.threshold()))
         }
 
-        // Por debajo de 5 px de alto hace falta más confianza: mejor callar que mentir.
-        found = found.filter { $0.box.height * CGFloat(K.fh) >= 5 || $0.score >= 0.7 }
+        // Por debajo de 4 px de alto hace falta más confianza: mejor callar que mentir.
+        found = found.filter { $0.box.height * CGFloat(K.fh) >= 4 || $0.score >= 0.6 }
 
-        // Persistencia: 3 de los últimos 5 frames en la misma zona. Al disparar se
-        // pide menos (2 de 5) para enganchar al enemigo antes.
+        // Persistencia: 3 de los últimos 5 frames en la misma zona. Con objetivo
+        // fijado o disparando se pide menos (2 de 5) para no soltarlo ni tardar
+        // en volver a engancharlo.
         let firing = FireDetector.shared.isFiring
-        found = Persistence.shared.keep(found, need: firing ? 2 : 3)
+        let locked = Tracker.shared.current.target != nil
+        found = Persistence.shared.keep(found, need: (firing || locked) ? 2 : 3)
 
         // Confirmación por texto: una placa real tiene nombre. Solo se aplica a
         // cajas grandes (≥ 14 px de alto): a lo lejos el OCR no lee y no puede

@@ -63,9 +63,14 @@ final class Tracker {
             t.vy = vy
             cur = t
             lastSeen = now
-        } else if var t = cur, now - lastSeen < 1.0 {
+        } else if var t = cur, now - lastSeen < 1.5 {
             // Hueco de detección (humo, recarga, un frame malo): se mantiene el
-            // objetivo hasta 1 s para que el tono y el pulso no parpadeen.
+            // objetivo hasta 1,5 s y se extrapola con su velocidad para que el
+            // tono y el pulso sigan apuntando donde va, no donde estaba.
+            t.box.origin.x = min(max(t.box.origin.x + vx * CGFloat(dt), -t.box.width / 2),
+                                 1 - t.box.width / 2)
+            t.box.origin.y = min(max(t.box.origin.y + vy * CGFloat(dt), -t.box.height / 2),
+                                 1 - t.box.height / 2)
             t.vx = vx
             t.vy = vy
             cur = t

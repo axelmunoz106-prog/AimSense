@@ -97,7 +97,7 @@ final class AimSolver {
         Seeker.shared.update(norm: n, pan: out, active: true)
         if n > 0.55 {
             let s = max(0.1, min(1.0, strength))
-            Feedback.shared.pulse(Float(n * s))
+            Feedback.shared.pulse(Float(min(1.0, 0.25 + n * s)))
         }
     }
 }
