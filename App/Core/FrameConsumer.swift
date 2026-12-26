@@ -8,7 +8,7 @@ final class FrameConsumer {
     static let shared = FrameConsumer()
 
     private var pool: [CVPixelBuffer] = []
-    private var next = 0
+    private var cursor = 0
     private var lastSeq: UInt32 = .max
 
     private init() {
@@ -32,7 +32,7 @@ final class FrameConsumer {
         let s = h.pointee.seq
         guard s & 1 == 0, s != lastSeq, !pool.isEmpty else { return nil }
 
-        let pb = pool[next % pool.count]
+        let pb = pool[cursor % pool.count]
         CVPixelBufferLockBaseAddress(pb, [])
         defer { CVPixelBufferUnlockBaseAddress(pb, []) }
         guard let dst = CVPixelBufferGetBaseAddress(pb) else { return nil }
@@ -40,7 +40,7 @@ final class FrameConsumer {
             return nil
         }
         lastSeq = s
-        next += 1
+        cursor += 1
         return pb
     }
 

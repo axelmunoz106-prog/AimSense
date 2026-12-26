@@ -53,7 +53,7 @@ final class AssistEngine {
         if let ts = SharedBus.shared.header?.pointee.ts, ts > 0 {
             let ms = (CFAbsoluteTimeGetCurrent() - ts) * 1000
             Diag.shared.noteLatency(ms)
-            Latency.shared.push(ms)
+            Latency.push(ms)
         }
 
         // Solo se guía en partida y con CODM al frente.
