@@ -2,7 +2,7 @@ import Foundation
 import Combine
 
 /// Telemetría para la interfaz y el autodiagnóstico: frames, detecciones,
-/// pulsos y latencia, con cerrojo.
+/// pulsos, latencia y coste por etapa, con cerrojo.
 final class Diag: ObservableObject {
     static let shared = Diag()
 
@@ -19,6 +19,25 @@ final class Diag: ObservableObject {
 
     /// Sube cada vez que hay datos nuevos (siempre en el hilo principal).
     @Published private(set) var revision: Int = 0
+
+    /// Etapas del pipeline, para medir cuánto cuesta cada una por frame.
+    enum Stage: Int, CaseIterable {
+        case next = 0, game, fire, detect, solve
+    }
+
+    private var _stage = [Double](repeating: 0, count: 5)
+
+    /// Milisegundos medios (EMA) de cada etapa.
+    var stage: [Double] {
+        lock.lock(); defer { lock.unlock() }
+        return _stage
+    }
+
+    func note(stage s: Stage, ms: Double) {
+        lock.lock()
+        _stage[s.rawValue] += (ms - _stage[s.rawValue]) * 0.2
+        lock.unlock()
+    }
 
     private init() {}
 

@@ -83,10 +83,21 @@ struct ArmView: View {
                     LabeledContent("Pulsos", value: "\(diag.pulses)")
                     LabeledContent("FPS", value: String(format: "%.0f", diag.fps))
                     LabeledContent("Frames", value: "\(diag.frames)")
+                    let c = diag.stage
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(format: "coste/frame %.1f ms de 33 (%.0f%%)",
+                                    c.reduce(0, +), c.reduce(0, +) / 33.3 * 100))
+                            .font(.caption)
+                        Text(String(format: "copia %.1f · partida %.1f · fuego %.1f · detect %.1f · solver %.1f",
+                                    c[0], c[1], c[2], c[3], c[4]))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Section("Prueba") {
                     Text("aciertos " + Scoreboard.shared.text).font(.caption)
+                    Toggle("OCR de placa", isOn: $settings.plateOCR)
                     Button("Reiniciar contador") { Scoreboard.shared.reset() }
                     Button("Reiniciar retroceso") { RecoilModel.shared.reset() }
                 }

@@ -42,12 +42,26 @@ final class AssistEngine {
     private func step() {
         let st = ArmController.shared.state
         guard st != .idle, st != .failed else { return }
+
+        // Coste por etapa: es lo que hay que mirar en el móvil.
+        let t0 = CFAbsoluteTimeGetCurrent()
         guard let pb = FrameConsumer.shared.next() else { return }
+        let t1 = CFAbsoluteTimeGetCurrent()
 
         Diag.shared.frame()
         MatchDetector.shared.feed(pb)
+        let t2 = CFAbsoluteTimeGetCurrent()
+
         FireDetector.shared.inspect(pb)
+        let t3 = CFAbsoluteTimeGetCurrent()
+
         Detector.shared.submit(pb)
+        let t4 = CFAbsoluteTimeGetCurrent()
+
+        Diag.shared.note(stage: .next, ms: (t1 - t0) * 1000)
+        Diag.shared.note(stage: .game, ms: (t2 - t1) * 1000)
+        Diag.shared.note(stage: .fire, ms: (t3 - t2) * 1000)
+        Diag.shared.note(stage: .detect, ms: (t4 - t3) * 1000)
 
         // Latencia real del pipeline: de publicar el frame a tenerlo detectado.
         if let ts = SharedBus.shared.header?.pointee.ts, ts > 0 {
@@ -69,5 +83,6 @@ final class AssistEngine {
         AimSolver.shared.update(target: Tracker.shared.current.target,
                                 firing: FireDetector.shared.isFiring,
                                 strength: Settings.shared.strength)
+        Diag.shared.note(stage: .solve, ms: (CFAbsoluteTimeGetCurrent() - t4) * 1000)
     }
 }

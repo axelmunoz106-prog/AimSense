@@ -107,13 +107,15 @@ final class Detector {
         // Persistencia: 3 de los últimos 5 frames en la misma zona.
         found = Persistence.shared.keep(found)
 
-        // Confirmación por texto: una placa real tiene nombre (OCR solo a los
-        // candidatos, como mucho dos por frame).
-        if !found.isEmpty {
+        // Confirmación por texto: una placa real tiene nombre. Solo en cajas
+        // grandes (a 60 m la placa son 4 px y el OCR no lee: no se descarta por
+        // eso), y como mucho dos OCR por frame.
+        if !found.isEmpty, Settings.shared.plateOCR {
             let ranked = found.sorted { $0.score > $1.score }
             var kept: [Target] = []
             for (i, t) in ranked.enumerated() {
-                if i < 2, !PlateText.shared.confirm(pb, t.box) { continue }
+                let tall = t.box.height * CGFloat(K.fh) >= 10
+                if i < 2, tall, !PlateText.shared.confirm(pb, t.box) { continue }
                 kept.append(t)
             }
             found = kept

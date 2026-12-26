@@ -15,6 +15,8 @@ final class Settings: ObservableObject {
     /// Zona muerta del tono en grados (0,6 por defecto; 1,0 si el aim assist del
     /// propio CODM te arrastra).
     @Published var deadZoneDeg: Double
+    /// Confirmar candidatos con OCR de la placa (se apaga para medir su coste).
+    @Published var plateOCR: Bool
     /// El asistente está armado (vibra cuando hay objetivo).
     @Published var armed: Bool
     /// Ya pasó por el onboarding.
@@ -54,6 +56,7 @@ final class Settings: ObservableObject {
         minScore = Float(d.object(forKey: "minScore") as? Double ?? 0.35)
         strength = d.object(forKey: "strength") as? Double ?? 0.8
         deadZoneDeg = d.object(forKey: "deadZone") as? Double ?? 0.6
+        plateOCR = d.object(forKey: "plateOCR") as? Bool ?? true
         armed = false
         onboarded = d.bool(forKey: "onboarded")
 
@@ -70,6 +73,7 @@ final class Settings: ObservableObject {
         defaults.set(Double(minScore), forKey: "minScore")
         defaults.set(strength, forKey: "strength")
         defaults.set(deadZoneDeg, forKey: "deadZone")
+        defaults.set(plateOCR, forKey: "plateOCR")
         defaults.set(onboarded, forKey: "onboarded")
     }
 }
