@@ -8,6 +8,7 @@ struct ArmView: View {
     @State private var showDebug = false
     @State private var showCalibrar = false
     @State private var broadcasting = false
+    @State private var codmInstalled = false
 
     var body: some View {
         let _ = diag.revision
@@ -37,6 +38,7 @@ struct ArmView: View {
                 }
 
                 Section("Estado") {
+                    LabeledContent("CODM", value: codmInstalled ? "instalado" : "no encontrado")
                     LabeledContent("Modo", value: Detector.shared.modelReady ? "modelo" : "color")
                     LabeledContent("Detector", value: String(format: "%.1f ms", diag.ms))
                     LabeledContent("FPS", value: String(format: "%.0f", diag.fps))
@@ -52,9 +54,16 @@ struct ArmView: View {
             .sheet(isPresented: $showDebug) { DebugPreview() }
             .sheet(isPresented: $showCalibrar) { CalibrarView() }
             .onChange(of: settings.armed) { _, on in
-                if on { AssistEngine.shared.start() } else { AssistEngine.shared.stop() }
+                if on {
+                    AssistEngine.shared.start()
+                    // LaunchServices: un evento, una vez, al armar.
+                    if CODM.isInstalled { CODM.open() }
+                } else {
+                    AssistEngine.shared.stop()
+                }
             }
             .task {
+                codmInstalled = CODM.isInstalled
                 while !Task.isCancelled {
                     broadcasting = SharedBus.shared.writerActive
                     try? await Task.sleep(nanoseconds: 500_000_000)

@@ -36,6 +36,11 @@ Asistente de puntería por háptica para CODM. Sin inyección, sin jailbreak.
 - `App/Core/BackgroundKeeper.swift` mantiene la app viva en segundo plano mientras
   se juega (por eso `UIBackgroundModes: audio`).
 
+## Dentro de CODM
+No hay conexión con el juego: tres acoplamientos mediados por el sistema
+(ReplayKit, servidor de audio y háptica, LaunchServices). Está explicado en
+[docs/COMO_FUNCIONA.md](docs/COMO_FUNCIONA.md).
+
 ## Dataset
 Los pasos están en [train/README.md](train/README.md).
 
