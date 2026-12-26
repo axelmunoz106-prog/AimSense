@@ -20,7 +20,14 @@ enum ThreatScorer {
         if let lb = lockedBox,
            CFAbsoluteTimeGetCurrent() - lockedAt < hold,
            let keep = cands.first(where: { $0.box.iou(lb) > 0.15 }) {
-            return keep
+            // Si entra otro candidato mucho más cerca de la cruz, se cambia ya
+            // (no se espera a que expire el bloqueo).
+            let keepD = hypot(keep.box.midX - cross.x, keep.box.midY - cross.y)
+            let better = cands.contains { c in
+                let d = hypot(c.box.midX - cross.x, c.box.midY - cross.y)
+                return d < keepD * 0.5 && d < 0.12 && c.box.iou(lb) < 0.15
+            }
+            if !better { return keep }
         }
 
         let pool = resolveOverlaps(cands)
@@ -34,7 +41,9 @@ enum ThreatScorer {
             // Un blanco que se mueve es casi siempre un enemigo; un rojo fijo es
             // muchas veces un objeto del mapa.
             let move: CGFloat = min(0.30, hypot(t.vx, t.vy) * 0.45)
-            let score: CGFloat = near + approach + size + conf + stable + move
+            // Con texto claro encima (la placa de nombre) es enemigo seguro.
+            let plate: CGFloat = t.plate ? 0.35 : 0
+            let score: CGFloat = near + approach + size + conf + stable + move + plate
             return Threat(target: t, score: score)
         }
         let best = scored.max { $0.score < $1.score }?.target

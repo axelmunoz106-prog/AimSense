@@ -83,6 +83,7 @@ final class AimSolver {
         let err = hypot(dx * CGFloat(hFov),
                         dy * CGFloat(hFov) * CGFloat(K.fh) / CGFloat(K.fw))
         lastErrDeg = Double(err)
+        Diag.shared.noteError(lastErrDeg)
         FireDetector.shared.trackRecoil(anchorY: b.midY * CGFloat(K.fh))
 
         // Por debajo de 5 px de alto: menos amplitud (mejor callar que mentir).

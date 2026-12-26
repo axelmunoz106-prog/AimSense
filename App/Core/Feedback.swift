@@ -8,6 +8,7 @@ final class Feedback {
 
     private var last: CFAbsoluteTime = 0
     private var lastCue: CFAbsoluteTime = 0
+    private var lastHit: CFAbsoluteTime = 0
 
     private init() {}
 
@@ -27,6 +28,14 @@ final class Feedback {
         lastCue = now
         pulse(1.0)
         DispatchQueue.main.async { AudioServicesPlaySystemSound(1104) }
+    }
+
+    /// Marca de acierto: el disparo salió con la mira sobre el objetivo.
+    func hitCue() {
+        let now = CFAbsoluteTimeGetCurrent()
+        guard now - lastHit > 0.12 else { return }
+        lastHit = now
+        DispatchQueue.main.async { AudioServicesPlaySystemSound(1105) }
     }
 
     func doublePulse() {

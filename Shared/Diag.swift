@@ -17,6 +17,8 @@ final class Diag: ObservableObject {
     private var lastBump: CFTimeInterval = 0
     private var _firing = false
     private var _targetFrames: UInt64 = 0
+    private var _errSum: Double = 0
+    private var _errN: Double = 0
 
     /// Sube cada vez que hay datos nuevos (siempre en el hilo principal).
     @Published private(set) var revision: Int = 0
@@ -114,6 +116,20 @@ final class Diag: ObservableObject {
     var targetRatio: Double {
         lock.lock(); defer { lock.unlock() }
         return _frames > 0 ? Double(_targetFrames) / Double(_frames) : 0
+    }
+
+    /// Error angular medio con objetivo fijado (grados).
+    func noteError(_ deg: Double) {
+        guard deg < 90 else { return }
+        lock.lock()
+        _errSum += deg
+        _errN += 1
+        lock.unlock()
+    }
+
+    var avgErr: Double {
+        lock.lock(); defer { lock.unlock() }
+        return _errN > 0 ? _errSum / _errN : 0
     }
 
     func pulse() { lock.lock(); _pulses &+= 1; lock.unlock() }

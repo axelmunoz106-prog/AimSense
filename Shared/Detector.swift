@@ -2,7 +2,8 @@ import UIKit
 import Vision
 import CoreML
 
-struct Target { var box: CGRect; var score: Float; var vx: CGFloat = 0; var vy: CGFloat = 0 }
+struct Target { var box: CGRect; var score: Float; var vx: CGFloat = 0; var vy: CGFloat = 0
+                var plate: Bool = false }
 struct Snap { let target: Target?; let vel: CGVector }
 
 enum DetectMode { case color, model }
@@ -187,6 +188,14 @@ final class Detector {
             found = kept
         }
         if !found.isEmpty { Diag.shared.hit() }
+
+        // Marca de placa: si encima de la caja hay texto claro, es un enemigo de
+        // verdad (no un rojo del mapa). Se calcula ya sobre pocas cajas.
+        found = found.map { t in
+            var c = t
+            c.plate = hasNameAbove(pb, t.box)
+            return c
+        }
 
         Diag.shared.ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
         detectMs += (Diag.shared.ms - detectMs) * 0.25

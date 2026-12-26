@@ -78,7 +78,30 @@ enum ColorDetector {
             sweep.minDensity *= 0.6
         }
         all += scan(base, rb, w, h, roi, sweep)
-        return merge(all, iou: config.mergeIoU)
+        return joinVertical(merge(all, iou: config.mergeIoU), h: h)
+    }
+
+    /// Si una placa y su barra quedan partidas en dos cajas alineadas con un
+    /// hueco de pocos píxeles, se unen en una sola: menos parpadeo y una caja
+    /// más fiable.
+    private static func joinVertical(_ t: [Target], h: Int) -> [Target] {
+        var out: [Target] = []
+        let maxGap = 3.0 / CGFloat(max(1, h))
+        for c in t.sorted(by: { $0.box.height > $1.box.height }) {
+            if let i = out.firstIndex(where: { o in
+                let overlapX = min(o.box.maxX, c.box.maxX) - max(o.box.minX, c.box.minX)
+                let minW = min(o.box.width, c.box.width)
+                guard minW > 0, overlapX / minW > 0.6 else { return false }
+                let gap = max(c.box.minY - o.box.maxY, o.box.minY - c.box.maxY)
+                return gap >= -0.01 && gap <= maxGap
+            }) {
+                out[i].box = out[i].box.union(c.box)
+                out[i].score = max(out[i].score, c.score)
+            } else {
+                out.append(c)
+            }
+        }
+        return out
     }
 
     private static func center(_ r: CGRect, _ s: CGFloat) -> CGRect {

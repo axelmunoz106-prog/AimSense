@@ -127,7 +127,10 @@ final class FireDetector {
         // decenas de "tiros" por segundo.
         if now - lastCount > 0.09 {
             lastCount = now
-            Scoreboard.shared.shot(errDeg: AimSolver.shared.lastErrDeg)
+            let err = AimSolver.shared.lastErrDeg
+            Scoreboard.shared.shot(errDeg: err)
+            // Si el disparo sale con la mira sobre el objetivo, suena la marca.
+            if err < 2.5 { Feedback.shared.hitCue() }
         }
     }
 

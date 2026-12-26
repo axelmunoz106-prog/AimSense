@@ -93,6 +93,7 @@ struct ArmView: View {
                     LabeledContent("Modo", value: Detector.shared.modelReady ? "modelo" : "color")
                     LabeledContent("Detector", value: String(format: "%.1f ms", diag.ms))
                     LabeledContent("Latencia", value: String(format: "%.0f ms", diag.latency))
+                    LabeledContent("Error medio", value: String(format: "%.1f°", diag.avgErr))
                     LabeledContent("Detecciones", value: "\(diag.hits)")
                     LabeledContent("Pulsos", value: "\(diag.pulses)")
                     LabeledContent("FPS", value: String(format: "%.0f", diag.fps))
