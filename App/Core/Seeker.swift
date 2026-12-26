@@ -72,9 +72,9 @@ final class Seeker {
     func update(norm: Double, pan p: Double, active: Bool) {
         let n = max(0, min(1, norm))
         let f = 300 + n * 820
-        let a = active ? 0.04 + n * 0.16 : 0
+        let a = active ? 0.07 + n * 0.15 : 0
         lock.withLock { $0 = (f, a, max(-1, min(1, p))) }
-        duck(active && n > 0.45)
+        duck(active && n > 0.2)
     }
 
     func silence() { lock.withLock { $0 = (380, 0, 0) }; duck(false) }
