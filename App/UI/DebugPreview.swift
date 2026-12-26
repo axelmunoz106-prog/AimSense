@@ -2,57 +2,124 @@ import SwiftUI
 import UIKit
 import CoreVideo
 
-/// Muestra el último frame del bus con las cajas detectadas, para afinar sin entrar al juego.
 struct DebugPreview: View {
     @State private var img: UIImage?
-    @State private var boxes: [CGRect] = []
-    @State private var hits = 0
-    @State private var t = ColorThresholds()
+    @State private var boxes: [(CGRect, String)] = []
+    @State private var cfg = ColorConfig.load()
+    @State private var band = 1          // 0 cerca · 1 media · 2 lejos
+    @State private var auto = true
+
+    private var active: Binding<BandConfig> {
+        switch band {
+        case 0: return $cfg.near
+        case 2: return $cfg.far
+        default: return $cfg.mid
+        }
+    }
 
     var body: some View {
-        VStack(spacing: 10) {
-            ZStack {
-                if let img { Image(uiImage: img).resizable().scaledToFit() } else { Color.black }
-                GeometryReader { g in
-                    ForEach(Array(boxes.enumerated()), id: \.offset) { _, b in
-                        Rectangle().stroke(.green, lineWidth: 2)
-                            .frame(width: b.width * g.size.width, height: b.height * g.size.height)
-                            .offset(x: b.minX * g.size.width,
-                                    y: (1 - b.maxY) * g.size.height)
+        ScrollView {
+            VStack(spacing: 10) {
+                ZStack {
+                    if let img { Image(uiImage: img).resizable().scaledToFit() } else { Color.black }
+                    GeometryReader { g in
+                        ForEach(Array(boxes.enumerated()), id: \.offset) { _, b in
+                            Rectangle()
+                                .stroke(color(b.1), lineWidth: 2)
+                                .frame(width: b.0.width * g.size.width,
+                                       height: b.0.height * g.size.height)
+                                .offset(x: b.0.minX * g.size.width,
+                                        y: (1 - b.0.maxY) * g.size.height)
+                        }
                     }
                 }
-            }
-            .frame(height: 200)
+                .frame(height: 190)
 
-            Text("\(hits) aciertos").font(.caption)
-            Slider(value: Binding(get: { Double(t.rMin) },
-                                  set: { t.rMin = Int($0) }), in: 80...180) { Text("R mínimo") }
-            Slider(value: Binding(get: { Double(t.delta) },
-                                  set: { t.delta = Int($0) }), in: 20...90) { Text("Delta") }
+                Text("\(boxes.count) cajas · \(boxes.filter { $0.1 == "lejos" }.count) lejos")
+                    .font(.caption)
+
+                Picker("Banda", selection: $band) {
+                    Text("cerca").tag(0); Text("media").tag(1); Text("lejos").tag(2)
+                }.pickerStyle(.segmented)
+
+                Group {
+                    slider("R mínimo", active.rMin, 80...180)
+                    slider("Delta", active.delta, 20...95)
+                    slider("Paso", active.step, 2...10)
+                    slider("Ancho mín.", active.wMin, 2...40)
+                    slider("Alto mín.", active.hMin, 1...20)
+                    slider("Densidad", Binding(get: { Double(active.wrappedValue.minDensity) * 100 },
+                        set: { active.wrappedValue.minDensity = Float($0) / 100 }), 5...40)
+                }
+
+                Toggle("Banda activa", isOn: active.enabled)
+                Toggle("Auto-ajuste al capturar", isOn: $auto)
+
+                HStack {
+                    Button("Auto ahora") {
+                        if let pb = lastBuffer() {
+                            var b = active.wrappedValue
+                            ColorTuner.propose(pb, roi: Detector.shared.roi(CGFloat(K.fw), CGFloat(K.fh)),
+                                               band: &b)
+                            active.wrappedValue = b
+                        }
+                    }
+                    Button("Guardar") { Settings.shared.colorConfig = cfg }
+                    Button("Reiniciar") { cfg.reset() }
+                }
+                .buttonStyle(.bordered)
+            }
+            .padding()
         }
-        .padding()
-        .onAppear { Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in grab() } }
+        .onAppear {
+            Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in grab() }
+        }
+    }
+
+    private func slider(_ t: String, _ v: Binding<Int>, _ r: ClosedRange<Int>) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(t): \(v.wrappedValue)").font(.caption)
+            Slider(value: Binding(get: { Double(v.wrappedValue) },
+                                  set: { v.wrappedValue = Int($0) }),
+                   in: Double(r.lowerBound)...Double(r.upperBound))
+        }
+    }
+
+    private func color(_ tag: String) -> Color {
+        tag == "lejos" ? .yellow : tag == "media" ? .green : .cyan
+    }
+
+    private func lastBuffer() -> CVPixelBuffer? {
+        guard let h = SharedBus.shared.header,
+              let src = SharedBus.shared.slot(Int(h.pointee.slot)) else { return nil }
+        var raw = [UInt8](repeating: 0, count: K.fbytes)
+        memcpy(&raw, src, K.fbytes)
+        return SharedBus.shared.buffer(raw)
     }
 
     private func grab() {
-        guard let h = SharedBus.shared.header,
-              let src = SharedBus.shared.slot(Int(h.pointee.slot)) else { return }
-        let w = K.fw, ht = K.fh
-        var raw = [UInt8](repeating: 0, count: K.fbytes)
-        memcpy(&raw, src, K.fbytes)
+        guard let pb = lastBuffer() else { return }
+        let roi = Detector.shared.roi(CGFloat(K.fw), CGFloat(K.fh))
 
-        let roi = Detector.shared.roi(CGFloat(w), CGFloat(ht))
-        let found = ColorDetector.find(SharedBus.shared.buffer(raw), roi: roi, t: t)
-        boxes = found.map(\.box)
-        hits = found.count
+        if auto {
+            var b = active.wrappedValue
+            ColorTuner.propose(pb, roi: roi, band: &b)
+            active.wrappedValue = b
+        }
 
-        let cs = CGColorSpaceCreateDeviceRGB()
-        if let ctx = CGContext(data: &raw, width: w, height: ht, bitsPerComponent: 8,
-                               bytesPerRow: w * 4, space: cs,
+        let found = ColorDetector.find(pb, roi: roi, config: cfg)
+        boxes = found.map {
+            ($0.box, ColorTuner.inferBand(boxHeightPx: Int($0.box.height * CGFloat(K.fh))))
+        }
+
+        if let ctx = CGContext(data: nil, width: K.fw, height: K.fh, bitsPerComponent: 8,
+                               bytesPerRow: K.fw * 4, space: CGColorSpaceCreateDeviceRGB(),
                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
-                                   | CGBitmapInfo.byteOrder32Little.rawValue),
-           let cg = ctx.makeImage() {
-            img = UIImage(cgImage: cg)
+                                   | CGBitmapInfo.byteOrder32Little.rawValue) {
+            CVPixelBufferLockBaseAddress(pb, .readOnly)
+            memcpy(ctx.data, CVPixelBufferGetBaseAddress(pb), K.fbytes)
+            CVPixelBufferUnlockBaseAddress(pb, .readOnly)
+            if let cg = ctx.makeImage() { img = UIImage(cgImage: cg) }
         }
     }
 }

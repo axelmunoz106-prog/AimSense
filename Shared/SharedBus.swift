@@ -24,7 +24,7 @@ final class SharedBus {
         var hdr: UnsafeMutablePointer<BusHeader>?
         var file: Int32 = -1
 
-        if let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: K.appGroup) {
+        if let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: K.group) {
             let url = dir.appendingPathComponent(K.busFile)
             let f = open(url.path, O_RDWR | O_CREAT, 0o660)
             if f >= 0, ftruncate(f, off_t(K.busBytes)) == 0,

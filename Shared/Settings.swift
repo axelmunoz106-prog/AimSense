@@ -20,8 +20,14 @@ final class Settings: ObservableObject {
     private let defaults: UserDefaults
     private var bag = Set<AnyCancellable>()
 
+    /// Configuración de las tres bandas del detector por color.
+    var colorConfig: ColorConfig {
+        get { ColorConfig.load() }
+        set { newValue.save() }
+    }
+
     private init() {
-        let d = UserDefaults(suiteName: K.appGroup) ?? .standard
+        let d = UserDefaults(suiteName: K.group) ?? .standard
         defaults = d
         fovDp = d.object(forKey: "fovDp") as? Double ?? 40
         minScore = Float(d.object(forKey: "minScore") as? Double ?? 0.35)

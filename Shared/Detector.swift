@@ -60,7 +60,7 @@ final class Detector {
                               score: o.confidence)
             }
         } else {
-            found = ColorDetector.find(pb, roi: r)
+            found = ColorDetector.find(pb, roi: r, config: Settings.shared.colorConfig)
         }
         Diag.shared.ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
         Tracker.shared.ingest(found, frameW: w, frameH: h)

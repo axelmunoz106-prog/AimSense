@@ -2,7 +2,7 @@ import Foundation
 
 /// Constantes del bus que comparten la app y la extensión de difusión.
 enum K {
-    static let appGroup = "group.com.tudominio.aimsense"
+    static let group = "group.com.tudominio.aimsense"
 
     /// Tamaño al que se encaja cada frame de la difusión (el juego va en horizontal).
     static let fw = 960
