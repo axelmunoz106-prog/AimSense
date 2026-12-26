@@ -104,6 +104,7 @@ struct ArmView: View {
 
                 Section("Prueba") {
                     Text("aciertos " + Scoreboard.shared.text).font(.caption)
+                    LabeledContent("Con objetivo", value: String(format: "%.0f%% del tiempo", diag.targetRatio * 100))
                     Toggle("OCR de placa", isOn: $settings.plateOCR)
                     Button("Reiniciar contador") { Scoreboard.shared.reset() }
                     Button("Reiniciar retroceso") { RecoilModel.shared.reset() }
@@ -147,6 +148,8 @@ struct ArmView: View {
 /// Prueba rápida para confirmar que la vibración se siente con el móvil en la mano.
 struct CalibrarView: View {
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var settings = Settings.shared
+    @ObservedObject private var diag = Diag.shared
     @State private var sent = false
 
     var body: some View {
@@ -175,6 +178,27 @@ struct CalibrarView: View {
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                 }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(settings.fovDeg > 0
+                         ? String(format: "FOV horizontal %.0f° (manual)", settings.fovDeg)
+                         : "FOV horizontal automático")
+                        .font(.caption)
+                    Slider(value: Binding(get: { settings.fovDeg > 0 ? settings.fovDeg : 80 },
+                                          set: { settings.fovDeg = $0; Detector.shared.refreshFov() }),
+                           in: 40...120, step: 5)
+                    HStack {
+                        Text(String(format: "error actual %.1f°", AimSolver.shared.lastErrDeg))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Automático") {
+                            settings.fovDeg = 0
+                            Detector.shared.refreshFov()
+                        }
+                        .font(.caption)
+                    }
+                }
+                .padding(.horizontal)
                 Spacer()
             }
             .padding()

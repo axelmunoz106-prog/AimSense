@@ -14,6 +14,7 @@ final class AimSolver {
     private var lastPan: Double = 0
     private var hadTarget = false
     private var lastLog: CFAbsoluteTime = 0
+    private var wasPulsing = false
 
     private init() {}
 
@@ -41,6 +42,7 @@ final class AimSolver {
             lastErrDeg = 99
             pan.reset()
             lastPan = 0
+            wasPulsing = false
             Seeker.shared.silence()
             return
         }
@@ -95,6 +97,9 @@ final class AimSolver {
         lastPan = out
 
         Seeker.shared.update(norm: n, pan: out, active: true)
+        let pulsing = n > 0.55
+        if pulsing && !wasPulsing { Feedback.shared.onTarget() }
+        wasPulsing = pulsing
         if n > 0.35 {
             let s = max(0.1, min(1.0, strength))
             Feedback.shared.pulse(Float(min(1.0, 0.35 + n * s)))

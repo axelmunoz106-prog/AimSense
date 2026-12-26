@@ -2,7 +2,7 @@ import Foundation
 import Combine
 
 /// Telemetría para la interfaz y el autodiagnóstico: frames, detecciones,
-/// pulsos, latencia y coste por etapa, con cerrojo.
+/// pulsos y latencia, con cerrojo.
 final class Diag: ObservableObject {
     static let shared = Diag()
 
@@ -16,6 +16,7 @@ final class Diag: ObservableObject {
     private var lastFrame: CFTimeInterval = 0
     private var lastBump: CFTimeInterval = 0
     private var _firing = false
+    private var _targetFrames: UInt64 = 0
 
     /// Sube cada vez que hay datos nuevos (siempre en el hilo principal).
     @Published private(set) var revision: Int = 0
@@ -101,6 +102,19 @@ final class Diag: ObservableObject {
     }
 
     func hit() { lock.lock(); _hits &+= 1; lock.unlock() }
+
+    /// Cuenta un frame con objetivo fijado, para saber qué parte de la partida
+    /// está el asistente acompañando.
+    func noteTarget(_ on: Bool) {
+        guard on else { return }
+        lock.lock(); _targetFrames &+= 1; lock.unlock()
+    }
+
+    /// Fracción de frames analizados con objetivo fijado (0...1).
+    var targetRatio: Double {
+        lock.lock(); defer { lock.unlock() }
+        return _frames > 0 ? Double(_targetFrames) / Double(_frames) : 0
+    }
 
     func pulse() { lock.lock(); _pulses &+= 1; lock.unlock() }
 

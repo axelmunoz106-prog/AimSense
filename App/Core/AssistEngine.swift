@@ -88,7 +88,9 @@ final class AssistEngine {
             return
         }
         lastFront = ""
-        AimSolver.shared.update(target: Tracker.shared.current.target,
+        let snap = Tracker.shared.current
+        Diag.shared.noteTarget(snap.target != nil)
+        AimSolver.shared.update(target: snap.target,
                                 firing: FireDetector.shared.isFiring,
                                 strength: Settings.shared.strength)
         Diag.shared.note(stage: .solve, ms: (CFAbsoluteTimeGetCurrent() - t4) * 1000)

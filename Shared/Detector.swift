@@ -27,9 +27,14 @@ final class Detector {
     private var cachedCfg = ColorConfig()
     private var cfgAge = 999
     private var detectMs: Double = 0
+    private var modelMisses = 0
 
     func refreshFov() {
-        if let f = ContainerSens.hFov() { hFov = f }
+        if Settings.shared.fovDeg > 0 {
+            hFov = Settings.shared.fovDeg
+        } else if let f = ContainerSens.hFov() {
+            hFov = f
+        }
         degPerPx = hFov / Double(K.fw)
     }
 
@@ -80,31 +85,47 @@ final class Detector {
         frameCount &+= 1
         let w = CGFloat(CVPixelBufferGetWidth(pb)), h = CGFloat(CVPixelBufferGetHeight(pb))
         let r = roi(w, h)
+        let full = CGRect(x: 0, y: 0, width: w, height: h)
         let t0 = CFAbsoluteTimeGetCurrent()
         var found: [Target] = []
 
         if let model {
-            let req = VNCoreMLRequest(model: model)
-            req.imageCropAndScaleOption = .scaleFill
-            req.regionOfInterest = r
-            req.preferBackgroundProcessing = false
-            try? VNImageRequestHandler(cvPixelBuffer: pb, options: [:]).perform([req])
-            found = ((req.results as? [VNRecognizedObjectObservation]) ?? []).compactMap { o in
-                guard o.confidence > Settings.shared.minScore else { return nil }
-                let b = o.boundingBox
-                return Target(box: CGRect(x: r.minX + b.minX * r.width,
-                                          y: r.minY + b.minY * r.height,
-                                          width: b.width * r.width,
-                                          height: b.height * r.height),
-                              score: o.confidence)
+            found = modelTargets(model, pb: pb, roi: r)
+            if found.isEmpty {
+                // Si el modelo no ve nada durante unos frames (o el .mlmodelc no
+                // trae salidas conocidas), el color hace de red de seguridad.
+                modelMisses += 1
+                if modelMisses >= 8 {
+                    found = ColorDetector.find(pb, roi: r, config: colorConfig(pb, roi: r),
+                                               minDelta: Int(RedBaseline.shared.threshold()))
+                }
+            } else {
+                modelMisses = 0
             }
         } else {
             found = ColorDetector.find(pb, roi: r, config: colorConfig(pb, roi: r),
                                        minDelta: Int(RedBaseline.shared.threshold()))
         }
 
+        // Barrido periférico a ~7,5 Hz: avisa de enemigos fuera de la zona
+        // estrecha que se acercan a la mira. Los que ya están en la zona no se
+        // duplican (se descartan si se solapan con una detección existente).
+        if frameCount % 4 == 0 {
+            let extra = ColorDetector.find(pb, roi: full, config: colorConfig(pb, roi: full),
+                                           minDelta: Int(RedBaseline.shared.threshold()))
+            for e in extra where !found.contains(where: { $0.box.iou(e.box) > 0.3 }) {
+                found.append(e)
+            }
+        }
+
         // Por debajo de 4 px de alto hace falta más confianza: mejor callar que mentir.
         found = found.filter { $0.box.height * CGFloat(K.fh) >= 4 || $0.score >= 0.6 }
+
+        // Candidatos flojos (poca densidad de rojo) en cajas medianas: se exige
+        // texto claro encima (la placa); si no, suele ser fondo rojo del mapa.
+        found = found.filter {
+            $0.score >= 0.75 || $0.box.height * CGFloat(K.fh) < 8 || hasNameAbove(pb, $0.box)
+        }
 
         // Persistencia: 3 de los últimos 5 frames en la misma zona. Con objetivo
         // fijado o disparando se pide menos (2 de 5) para no soltarlo ni tardar
@@ -134,5 +155,93 @@ final class Detector {
         lastFrame = pb
         cross = Crosshair.find(pb) ?? CGPoint(x: 0.5, y: 0.5)
         Tracker.shared.ingest(found, frameW: w, frameH: h)
+    }
+
+    /// Interpreta la salida del modelo. Si Vision da observaciones de objeto se
+    /// usan tal cual; si es un export YOLO de ultralytics (salidas confidence y
+    /// coordinates con NMS) se decodifican a mano.
+    private func modelTargets(_ model: VNCoreMLModel, pb: CVPixelBuffer, roi r: CGRect) -> [Target] {
+        let req = VNCoreMLRequest(model: model)
+        req.imageCropAndScaleOption = .scaleFill
+        req.regionOfInterest = r
+        req.preferBackgroundProcessing = false
+        try? VNImageRequestHandler(cvPixelBuffer: pb, options: [:]).perform([req])
+
+        var out: [Target] = []
+        var feats: [String: MLMultiArray] = [:]
+        for res in (req.results ?? []) {
+            if let o = res as? VNRecognizedObjectObservation {
+                guard o.confidence > Settings.shared.minScore else { continue }
+                let b = o.boundingBox
+                out.append(Target(box: CGRect(x: r.minX + b.minX * r.width,
+                                              y: r.minY + b.minY * r.height,
+                                              width: b.width * r.width,
+                                              height: b.height * r.height),
+                                  score: o.confidence))
+            } else if let f = res as? VNCoreMLFeatureValueObservation,
+                      let arr = f.featureValue.multiArrayValue {
+                feats[f.featureName] = arr
+            }
+        }
+        if out.isEmpty, let conf = feats["confidence"], let coords = feats["coordinates"] {
+            out = decodeYOLO(conf, coords, roi: r)
+        }
+        return out
+    }
+
+    /// Salida YOLO con NMS: confidence [N] y coordinates [N,4] en xywh normalizado
+    /// con origen arriba-izquierda. Se pasa a coordenadas Vision (abajo-izquierda).
+    private func decodeYOLO(_ conf: MLMultiArray, _ coords: MLMultiArray, roi r: CGRect) -> [Target] {
+        let n = conf.count
+        guard n > 0, coords.count >= n * 4 else { return [] }
+        let minScore = Settings.shared.minScore
+        var out: [Target] = []
+        for i in 0..<n {
+            let c = Float(truncating: conf[i])
+            guard c > minScore else { continue }
+            let cx = Double(truncating: coords[i * 4])
+            let cy = Double(truncating: coords[i * 4 + 1])
+            let bw = Double(truncating: coords[i * 4 + 2])
+            let bh = Double(truncating: coords[i * 4 + 3])
+            guard bw > 0.002, bh > 0.001 else { continue }
+            let x0 = cx - bw / 2
+            let yTop = cy - bh / 2
+            let box = CGRect(x: r.minX + CGFloat(x0) * r.width,
+                             y: r.minY + CGFloat(1 - (yTop + bh)) * r.height,
+                             width: CGFloat(bw) * r.width,
+                             height: CGFloat(bh) * r.height)
+            out.append(Target(box: box, score: c))
+        }
+        return out
+    }
+
+    /// true si justo encima de la caja hay píxeles claros (el texto de la placa).
+    /// En caso de duda devuelve true: mejor un falso positivo que perder al enemigo.
+    private func hasNameAbove(_ pb: CVPixelBuffer, _ box: CGRect) -> Bool {
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pb) else { return true }
+        let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
+        let rb = CVPixelBufferGetBytesPerRow(pb)
+        // Vision: y crece hacia arriba; "encima" es hacia maxY.
+        let yTop = Int((1 - box.maxY) * CGFloat(h))
+        let bandH = max(2, Int(box.height * CGFloat(h)))
+        let x0 = max(0, Int(box.minX * CGFloat(w)))
+        let x1 = min(w, Int(box.maxX * CGFloat(w)))
+        var bright = 0, total = 0
+        var y = max(0, yTop - bandH)
+        while y < min(h, yTop) {
+            var x = x0
+            while x < x1 {
+                let p = base.advanced(by: y * rb + x * 4).assumingMemoryBound(to: UInt8.self)
+                let luma = (Int(p[0]) + Int(p[1]) + Int(p[2])) / 3
+                if luma > 175 { bright += 1 }
+                total += 1
+                x += 1
+            }
+            y += 1
+        }
+        guard total > 0 else { return true }
+        return Double(bright) / Double(total) > 0.04
     }
 }

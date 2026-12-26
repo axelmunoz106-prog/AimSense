@@ -12,12 +12,13 @@ enum ThreatScorer {
         lockedBox = nil
     }
 
-    /// Puntúa: cercanía a la cruz, acercamiento y permanencia. Una vez elegido no
-    /// se cambia de objetivo en 1,2 s (o hasta que desaparezca): cambiar a mitad
-    /// de ráfaga es peor que tardar.
-    static func rank(_ cands: [Target], cross: CGPoint, firing: Bool) -> Target? {
+    /// Puntúa: cercanía a la cruz, acercamiento, tamaño, confianza y permanencia.
+    /// Una vez elegido no se cambia de objetivo en 1,2 s, y 2,5 s mientras se
+    /// dispara (cambiar de enemigo a mitad de ráfaga es peor que tardar).
+    static func rank(_ cands: [Target], cross: CGPoint, firing: Bool, last: CGRect?) -> Target? {
+        let hold = firing ? 2.5 : 1.2
         if let lb = lockedBox,
-           CFAbsoluteTimeGetCurrent() - lockedAt < 1.2,
+           CFAbsoluteTimeGetCurrent() - lockedAt < hold,
            let keep = cands.first(where: { $0.box.iou(lb) > 0.15 }) {
             return keep
         }
@@ -29,7 +30,8 @@ enum ThreatScorer {
             let size = t.box.height * 2
             let near: CGFloat = 1 - d * 1.6
             let conf: CGFloat = CGFloat(t.score) * 0.3
-            let score: CGFloat = near + approach + size + conf
+            let stable: CGFloat = (last.map { $0.iou(t.box) } ?? 0) * 0.4
+            let score: CGFloat = near + approach + size + conf + stable
             return Threat(target: t, score: score)
         }
         let best = scored.max { $0.score < $1.score }?.target

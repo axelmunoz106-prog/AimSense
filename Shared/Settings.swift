@@ -8,6 +8,8 @@ final class Settings: ObservableObject {
 
     /// Radio del campo de visión en puntos (la ROI se centra en la mira).
     @Published var fovDp: Double
+    /// FOV horizontal en grados (0 = automático: contenedor de CODM o 80°).
+    @Published var fovDeg: Double
     /// Confianza mínima del modelo para aceptar una detección.
     @Published var minScore: Float
     /// Fuerza del Aim Assist, 0.1 a 1.0.
@@ -53,6 +55,7 @@ final class Settings: ObservableObject {
         let d = UserDefaults(suiteName: K.group) ?? .standard
         defaults = d
         fovDp = d.object(forKey: "fovDp") as? Double ?? 55
+        fovDeg = d.object(forKey: "fovDeg") as? Double ?? 0
         minScore = Float(d.object(forKey: "minScore") as? Double ?? 0.35)
         strength = d.object(forKey: "strength") as? Double ?? 0.8
         deadZoneDeg = d.object(forKey: "deadZone") as? Double ?? 0.6
@@ -70,6 +73,7 @@ final class Settings: ObservableObject {
 
     private func save() {
         defaults.set(fovDp, forKey: "fovDp")
+        defaults.set(fovDeg, forKey: "fovDeg")
         defaults.set(Double(minScore), forKey: "minScore")
         defaults.set(strength, forKey: "strength")
         defaults.set(deadZoneDeg, forKey: "deadZone")

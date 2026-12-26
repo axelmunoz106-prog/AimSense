@@ -43,7 +43,8 @@ final class Tracker {
         lastTime = now
 
         var best = ThreatScorer.rank(found, cross: Detector.shared.cross,
-                                     firing: FireDetector.shared.isFiring)
+                                     firing: FireDetector.shared.isFiring,
+                                     last: cur?.box)
         if let merged = mergedIfFlapping(found, best: best, now: now) { best = merged }
 
         if let b = best {

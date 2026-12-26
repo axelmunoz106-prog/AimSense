@@ -1,4 +1,5 @@
 import Foundation
+import AudioToolbox
 
 /// Decide cuándo emitir para no saturar: un pulso cada ~80 ms, y dos rápidos
 /// para avisar de un cambio de lado (el oído lo detecta mejor que un salto).
@@ -6,6 +7,7 @@ final class Feedback {
     static let shared = Feedback()
 
     private var last: CFAbsoluteTime = 0
+    private var lastCue: CFAbsoluteTime = 0
 
     private init() {}
 
@@ -15,6 +17,16 @@ final class Feedback {
         last = now
         Haptics.shared.pulse(intensity)
         Diag.shared.pulse()
+    }
+
+    /// Entrada en la zona de disparo: pulso fuerte y un clic corto que se oye
+    /// aunque el tono quede tapado por el ruido del arma. Solo al entrar.
+    func onTarget() {
+        let now = CFAbsoluteTimeGetCurrent()
+        guard now - lastCue > 0.6 else { return }
+        lastCue = now
+        pulse(1.0)
+        DispatchQueue.main.async { AudioServicesPlaySystemSound(1104) }
     }
 
     func doublePulse() {

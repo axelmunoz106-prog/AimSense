@@ -11,16 +11,18 @@ el servidor del sistema para vibrar y sonar encima del juego.
 - Copia la pantalla con la extensión de difusión, la encaja en 640×360 y la
   publica en una memoria compartida del App Group (seqlock, 3 ranuras).
 - Detecta enemigos por color (tres bandas calibrables más un barrido general que
-  cubre cualquier tamaño) o con un modelo CoreML si está `AimSenseHead.mlpackage`.
+  cubre cualquier tamaño) o con un modelo CoreML si está `AimSenseHead.mlmodelc`
+  (observaciones de Vision o salida YOLO con `confidence` y `coordinates`).
 - Descarta falsos positivos con persistencia entre frames, OCR de la placa de
   nombre y un baseline adaptativo de rojez; elige objetivo con ThreatScorer
   (cercanía a la mira, acercamiento, tamaño y permanencia) y lo suaviza con
   Kalman. Si la detección falla un instante, mantiene al objetivo 1,5 s
   extrapolando su velocidad.
+- Barrido periférico a ~7,5 Hz para avisar de enemigos fuera de la zona estrecha.
 - Guía con un tono que sube al acercarte y se panea al lado del enemigo, más
-  pulsos hápticos que se vuelven continuos sobre el objetivo; en ráfaga ensancha
-  la zona muerta, compensa el retroceso aprendido y pide menos frames para
-  enganchar antes al enemigo.
+  pulsos hápticos que se vuelven continuos sobre el objetivo y un clic al entrar
+  en zona; en ráfaga ensancha la zona muerta, compensa el retroceso aprendido y
+  pide menos frames para enganchar antes al enemigo.
 - Cuenta tiros y aciertos, y guarda presets de umbrales por mapa.
 
 ## Estado y verificación
@@ -32,7 +34,7 @@ GitHub Actions y publica el IPA como artefacto:
 2. Firmar con ESign: `Broadcast.appex` con su perfil y `AimSense.app` con el
    principal. Instalar.
 3. En la app, al final de la pantalla principal, debe verse la versión
-   (`AimSense 1.4`); el registro de arranque la escribe también.
+   (`AimSense 1.5`); el registro de arranque la escribe también.
 
 ## Requisitos
 
@@ -63,6 +65,8 @@ GitHub Actions y publica el IPA como artefacto:
   (subir a 1,0–1,2 si el aim assist del propio CODM te arrastra).
 - **Campo de detección**: radio en puntos alrededor de la mira que se analiza
   (más grande = detecta más lejos de la cruz).
+- **FOV horizontal** (en Calibrar): grados del campo horizontal; automático lee
+  el contenedor de CODM o usa 80°; manual lo fija y muestra el error actual.
 - **OCR de placa**: en Debug/Prueba, descarta candidatos sin texto en cajas
   grandes.
 
@@ -80,11 +84,11 @@ GitHub Actions y publica el IPA como artefacto:
   los encaja en 640×360 y los publica en el bus (`Shared/SharedBus.swift`).
 - `App/Core/AssistEngine.swift`: lee el último frame íntegro y lo pasa por
   detección de partida, fuego, detector y apuntado.
-- `Shared/Detector.swift` + `Shared/ColorDetector.swift` + `App/Core/PlateText.swift`:
+- `Shared/Detector.swift` + `Shared/ColorDetector.swift` + `App/Core/PlateText.swift`: 
   detección y filtrado de candidatos.
-- `Shared/Tracker.swift` + `App/Core/Threat.swift` + `App/Core/Kalman.swift`:
+- `Shared/Tracker.swift` + `App/Core/Threat.swift` + `App/Core/Kalman.swift`: 
   elección y seguimiento del objetivo.
-- `App/Core/AimSolver.swift` + `App/Core/Seeker.swift` + `App/Core/Feedback.swift`:
+- `App/Core/AimSolver.swift` + `App/Core/Seeker.swift` + `App/Core/Feedback.swift`: 
   error angular → tono y pulsos.
 - `App/Core/BackgroundKeeper.swift` e `App/Core/Haptics.swift`: audio y háptica
   en segundo plano (con respaldo de vibración del sistema).
@@ -94,22 +98,6 @@ GitHub Actions y publica el IPA como artefacto:
 No hay conexión con el juego: tres acoplamientos mediados por el sistema
 (ReplayKit, servidor de audio y háptica, LaunchServices). Está explicado en
 [docs/COMO_FUNCIONA.md](docs/COMO_FUNCIONA.md).
-
-## Calibrar el modo color (por bandas)
-
-El detector busca en tres bandas (cerca, media y lejos), cada una con su paso de
-muestreo, su tamaño esperado y su exigencia de forma; después pasa un barrido
-general por toda la zona para tamaños intermedios. Se calibra desde Debug:
-
-- A 25 m, banda "media". Ajusta y guarda.
-- A 60 m, apuntando al centro, banda "lejos": la placa es de 4 px y a mano no
-  aciertas, pulsa "Auto ahora" y afina con Densidad.
-- La banda automática sigue al enemigo más grande; desactívala si quieres fijar
-  una banda a mano.
-- Desactiva "Auto-ajuste al capturar" al terminar o recalibrará cada 0,3 s.
-
-Límite honesto: el modo color pierde con enemigos a cubierto y con skins rojas a
-media distancia. Es un respaldo usable; el salto es el modelo.
 
 ## Dataset
 
