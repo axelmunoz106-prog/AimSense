@@ -192,7 +192,7 @@ final class MatchDetector {
         return Double(d) / Double(cur.count) > 2.2
     }
 
-    private static let defaultAmmoCrop = CGRect(x: 0.395, y: 0.095, width: 0.10, height: 0.09)
+    private static let defaultAmmoCrop = CGRect(x: 0.385, y: 0.095, width: 0.13, height: 0.09)
 
     private func ammoDigits(_ pb: CVPixelBuffer) -> Bool {
         let saved = Settings.shared.ammoCrop
@@ -217,7 +217,7 @@ final class MatchDetector {
     }
 
     /// Texto que es un contador: lleva algún número y ninguna letra (admite
-    /// "40", "40/120" y "40 /∞").
+    /// "40", "24 /∞", "120/300" o "9/45": cada arma trae su munición).
     private static func isCount(_ s: String) -> Bool {
         s.contains(where: { $0.isNumber }) && !s.contains(where: { $0.isLetter })
     }
@@ -241,13 +241,15 @@ final class MatchDetector {
 
     /// Busca en la banda inferior una lectura que sea solo números y devuelve
     /// un recorte con margen a su alrededor. Se salta la franja de vida/armadura
-    /// (los "100" de abajo del todo) y se prefiere el contador con "/".
+    /// (los "100" de abajo del todo) y se prefiere el contador con "/". El
+    /// margen crece con el texto para que quepa cualquier arma ("9/45",
+    /// "24 /∞", "120/300").
     private func findAmmo(_ pb: CVPixelBuffer) -> CGRect? {
         var boxes: [(CGRect, String)] = []
         let req = VNRecognizeTextRequest { r, _ in
             for o in ((r as? VNRecognizeTextRequest)?.results ?? []) {
                 guard let s = o.topCandidates(1).first?.string else { continue }
-                guard s.count <= 10, MatchDetector.isCount(s) else { continue }
+                guard s.count <= 12, MatchDetector.isCount(s) else { continue }
                 guard o.boundingBox.midY > 0.085 else { continue }
                 boxes.append((o.boundingBox, s))
             }
@@ -259,7 +261,9 @@ final class MatchDetector {
         let pick = boxes.first(where: { $0.1.contains("/") }) ?? boxes.first
         guard let first = pick?.0 else { return nil }
         let full = CGRect(x: 0, y: 0, width: 1, height: 1)
-        let r = first.insetBy(dx: -0.04, dy: -0.025).intersection(full)
+        let dx = -max(0.015, first.width * 0.35)
+        let dy = -max(0.012, first.height * 0.6)
+        let r = first.insetBy(dx: dx, dy: dy).intersection(full)
         guard r.width >= 0.05, r.height >= 0.03 else { return nil }
         return r
     }

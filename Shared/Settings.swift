@@ -41,12 +41,13 @@ final class Settings: ObservableObject {
     /// Recorte del contador de munición (normalizado, origen abajo-izquierda como
     /// Vision) donde la detección de partida busca dígitos. Por defecto, la
     /// esquina inferior izquierda del panel de arma de CODM (medido en capturas
-    /// reales: "40 /∞" queda ahí).
+    /// reales: "40 /∞" queda ahí), con ancho de sobra para cargadores de 3
+    /// cifras tipo "120/300" de ametralladoras y rifles.
     var ammoCrop: CGRect {
         get {
-            let x = defaults.object(forKey: "ammoX") as? Double ?? 0.395
+            let x = defaults.object(forKey: "ammoX") as? Double ?? 0.385
             let y = defaults.object(forKey: "ammoY") as? Double ?? 0.095
-            let w = defaults.object(forKey: "ammoW") as? Double ?? 0.10
+            let w = defaults.object(forKey: "ammoW") as? Double ?? 0.13
             let h = defaults.object(forKey: "ammoH") as? Double ?? 0.09
             return CGRect(x: x, y: y, width: w, height: h)
         }
