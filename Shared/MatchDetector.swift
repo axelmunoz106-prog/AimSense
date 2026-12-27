@@ -3,7 +3,7 @@ import UIKit
 
 enum MatchState: Equatable { case unknown, out, inMatch }
 
-/// Deduce si estás en partida a partir de cuatro señales de la imagen, con
+/// Deduce si estás en partida a partir de varias señales de la imagen, con
 /// histéresis: entrar cuesta más que salir, para que el marcador o la pantalla
 /// de muerte no desarmen.
 final class MatchDetector {
@@ -11,7 +11,8 @@ final class MatchDetector {
 
     private(set) var state: MatchState = .unknown
     private(set) var score: Double = 0
-    private(set) var ammo = false, bar = false, hud = false, motion = false, landscape = false
+    private(set) var ammo = false, bar = false, panel = false
+    private(set) var hud = false, motion = false, landscape = false
 
     private var prev: [UInt8] = []
     private var above = 0, below = 0
@@ -28,7 +29,7 @@ final class MatchDetector {
     func reset() {
         state = .unknown
         score = 0
-        ammo = false; bar = false; hud = false; motion = false; landscape = false
+        ammo = false; bar = false; panel = false; hud = false; motion = false; landscape = false
         prev = []
         above = 0; below = 0
         sinceFlip = 0
@@ -52,19 +53,21 @@ final class MatchDetector {
         hud = hudVariance(pb)
         motion = motionEnergy(pb)
         bar = healthBar(pb)
+        panel = weaponPanel(pb)
         if n % 9 == 0 {
             if ammoDigits(pb) { lastAmmoSeen = CFAbsoluteTimeGetCurrent() }
-            // La munición se mantiene 2,5 s: si el OCR falla un muestreo suelto
+            // La munición se mantiene 4 s: si el OCR falla un muestreo suelto
             // no se cae la señal de partida.
-            ammo = CFAbsoluteTimeGetCurrent() - lastAmmoSeen < 2.5
+            ammo = CFAbsoluteTimeGetCurrent() - lastAmmoSeen < 4.0
             mapHash = fingerprint(pb)
         }
 
-        // Las dos señales de partida son el contador de munición (OCR) y la barra
-        // de vida blanca de abajo-centro; cada una vale 0,45 y con la orientación
-        // (0,10) ya superan el umbral de 0,55. El lobby no tiene ninguna de las
-        // dos (máximo 0,20), así que no se cuela como partida.
-        score = (ammo ? 0.45 : 0) + (bar ? 0.45 : 0)
+        // Tres señales de partida, cada una vale 0,45 y con la orientación (0,10)
+        // superan el umbral de 0,55 por sí solas: contador de munición (OCR),
+        // barra de vida blanca y panel oscuro del arma de abajo-centro. El lobby
+        // no tiene ninguna (máximo 0,20), así que no se cuela como partida; y con
+        // tres señales distintas no se cae la partida si una falla un rato.
+        score = (ammo ? 0.45 : 0) + (bar ? 0.45 : 0) + (panel ? 0.45 : 0)
             + (hud ? 0.05 : 0) + (motion ? 0.05 : 0) + (landscape ? 0.10 : 0)
         debounce()
     }
@@ -81,7 +84,7 @@ final class MatchDetector {
         if state != .inMatch, above >= 6, now - sinceFlip > 1.2 {
             state = .inMatch; sinceFlip = now
             notify()
-        } else if state == .inMatch, below >= 12, now - sinceFlip > 2.5 {
+        } else if state == .inMatch, below >= 16, now - sinceFlip > 3.0 {
             state = .out; sinceFlip = now
             notify()
         }
@@ -89,7 +92,7 @@ final class MatchDetector {
 
     private func notify() {
         let s = state
-        Log.i("partida", "estado \(s) score \(String(format: "%.2f", score)) · munición \(ammo) · barra \(bar) · minimapa \(hud) · movimiento \(motion) · horizontal \(landscape)")
+        Log.i("partida", "estado \(s) score \(String(format: "%.2f", score)) · munición \(ammo) · barra \(bar) · panel \(panel) · minimapa \(hud) · movimiento \(motion) · horizontal \(landscape)")
         DispatchQueue.main.async { [weak self] in self?.onChange?(s) }
     }
 
@@ -118,7 +121,7 @@ final class MatchDetector {
     /// Barra de vida blanca de abajo-centro: solo está en partida. Es la segunda
     /// señal de partida por si el OCR del contador falla.
     private func healthBar(_ pb: CVPixelBuffer) -> Bool {
-        let r = CGRect(x: 0.455, y: 0.028, width: 0.175, height: 0.045)
+        let r = CGRect(x: 0.44, y: 0.015, width: 0.20, height: 0.09)
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(pb) else { return false }
@@ -139,10 +142,43 @@ final class MatchDetector {
                 total += 1
                 x += 2
             }
-            if total > 0, Double(bright) / Double(total) > 0.5 { return true }
+            if total > 0, Double(bright) / Double(total) > 0.35 { return true }
             y += 2
         }
         return false
+    }
+
+    /// Panel oscuro del arma de abajo-centro: está siempre en partida (también
+    /// con la mira puesta) y no en el lobby. Es la señal más estable.
+    private func weaponPanel(_ pb: CVPixelBuffer) -> Bool {
+        let r = CGRect(x: 0.42, y: 0.12, width: 0.18, height: 0.09)
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pb) else { return false }
+        let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
+        let rb = CVPixelBufferGetBytesPerRow(pb)
+        let y0 = max(0, Int((1 - r.maxY) * CGFloat(h)))
+        let y1 = min(h, Int((1 - r.minY) * CGFloat(h)))
+        let x0 = max(0, Int(r.minX * CGFloat(w)))
+        let x1 = min(w, Int(r.maxX * CGFloat(w)))
+        guard x1 > x0 + 8, y1 > y0 else { return false }
+        var dark = 0, total = 0, sum = 0
+        var y = y0
+        while y < y1 {
+            var x = x0
+            while x < x1 {
+                let p = base.advanced(by: y * rb + x * 4).assumingMemoryBound(to: UInt8.self)
+                let luma = (Int(p[0]) + Int(p[1]) + Int(p[2])) / 3
+                if luma < 80 { dark += 1 }
+                sum += luma
+                total += 1
+                x += 4
+            }
+            y += 4
+        }
+        guard total > 0 else { return false }
+        let mean = Double(sum) / Double(total)
+        return Double(dark) / Double(total) > 0.5 && mean < 95
     }
 
     /// Diferencia media entre frames en la banda central
@@ -156,10 +192,20 @@ final class MatchDetector {
         return Double(d) / Double(cur.count) > 2.2
     }
 
+    private static let defaultAmmoCrop = CGRect(x: 0.395, y: 0.095, width: 0.10, height: 0.09)
+
     private func ammoDigits(_ pb: CVPixelBuffer) -> Bool {
-        if digits(pb, Settings.shared.ammoCrop) { return true }
-        // Si el recorte guardado no encuentra dígitos, se busca el contador por
-        // la banda inferior del cuadro y, si se confirma, se guarda ese recorte:
+        let saved = Settings.shared.ammoCrop
+        if digits(pb, saved) { return true }
+        // Si el recorte guardado (de una versión anterior) no vale, se prueba el
+        // medido en el HUD real y, si confirma, se queda como bueno.
+        if saved != MatchDetector.defaultAmmoCrop, digits(pb, MatchDetector.defaultAmmoCrop) {
+            Settings.shared.ammoCrop = MatchDetector.defaultAmmoCrop
+            Log.i("partida", "contador de munición: recorte por defecto confirmado")
+            return true
+        }
+        // Si aun así no hay dígitos, se busca el contador por la banda inferior
+        // del cuadro y, si se confirma, se guarda ese recorte.
         // así se ajusta solo al HUD real de cada versión o modo.
         let now = CFAbsoluteTimeGetCurrent()
         guard now - lastAmmoSearch > 2.0 else { return false }
