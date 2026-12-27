@@ -59,15 +59,20 @@ final class MatchDetector {
             mapHash = fingerprint(pb)
         }
 
-        score = (ammo ? 0.45 : 0) + (hud ? 0.25 : 0) + (motion ? 0.20 : 0) + (landscape ? 0.10 : 0)
+        // La munición pesa más que el resto junto (0,50): el contador solo está
+        // en partida. El lobby (minimapa + movimiento + horizontal = 0,50) se
+        // queda por debajo de 0,55 y así no se cuela como partida ni suenan
+        // tono ni pulsos en el lobby.
+        score = (ammo ? 0.50 : 0) + (hud ? 0.20 : 0) + (motion ? 0.20 : 0) + (landscape ? 0.10 : 0)
         debounce()
     }
 
     private func debounce() {
         let now = CFAbsoluteTimeGetCurrent()
+        let floor = 0.52
         if score >= 0.55 {
             above &+= 1; below = 0
-        } else if score <= 0.35 {
+        } else if score <= floor {
             below &+= 1; above = 0
         }
 

@@ -127,6 +127,10 @@ final class FireDetector {
         // decenas de "tiros" por segundo.
         if now - lastCount > 0.09 {
             lastCount = now
+            // Solo cuenta (y suena) en partida y con el juego al frente: en el
+            // lobby los flashes de la interfaz no son disparos.
+            guard MatchDetector.shared.state == .inMatch,
+                  GameLink.isFrontmost(framesFresh: true) else { return }
             let err = AimSolver.shared.lastErrDeg
             Scoreboard.shared.shot(errDeg: err)
             // Si el disparo sale con la mira sobre el objetivo, suena la marca.
