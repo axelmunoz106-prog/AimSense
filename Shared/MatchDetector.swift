@@ -84,7 +84,7 @@ final class MatchDetector {
         if state != .inMatch, above >= 6, now - sinceFlip > 1.2 {
             state = .inMatch; sinceFlip = now
             notify()
-        } else if state == .inMatch, below >= 16, now - sinceFlip > 3.0 {
+        } else if state == .inMatch, below >= 24, now - sinceFlip > 5.0 {
             state = .out; sinceFlip = now
             notify()
         }
@@ -138,7 +138,7 @@ final class MatchDetector {
             var x = x0
             while x < x1 {
                 let p = base.advanced(by: y * rb + x * 4).assumingMemoryBound(to: UInt8.self)
-                if Int(p[0]) > 200, Int(p[1]) > 200, Int(p[2]) > 200 { bright += 1 }
+                if Int(p[0]) > 190, Int(p[1]) > 190, Int(p[2]) > 190 { bright += 1 }
                 total += 1
                 x += 2
             }
@@ -178,7 +178,27 @@ final class MatchDetector {
         }
         guard total > 0 else { return false }
         let mean = Double(sum) / Double(total)
-        return Double(dark) / Double(total) > 0.5 && mean < 95
+        // El panel es semi-transparente: sobre suelo claro se aclara. Por eso no
+        // se exige un valor fijo de oscuridad sino que sea más oscuro que lo que
+        // hay a sus lados a la misma altura.
+        let pad = max(4, (x1 - x0) / 3)
+        let ox0 = max(0, x0 - pad), ox1 = min(w, x1 + pad)
+        var outSum = 0, outN = 0
+        y = y0
+        while y < y1 {
+            var x = ox0
+            while x < ox1 {
+                if x < x0 || x >= x1 {
+                    let p = base.advanced(by: y * rb + x * 4).assumingMemoryBound(to: UInt8.self)
+                    outSum += (Int(p[0]) + Int(p[1]) + Int(p[2])) / 3
+                    outN += 1
+                }
+                x += 4
+            }
+            y += 4
+        }
+        let outMean = outN > 0 ? Double(outSum) / Double(outN) : mean
+        return Double(dark) / Double(total) > 0.3 && mean < outMean * 0.8
     }
 
     /// Diferencia media entre frames en la banda central
@@ -236,7 +256,49 @@ final class MatchDetector {
         req.minimumTextHeight = 0.006
         req.regionOfInterest = crop
         try? VNImageRequestHandler(cvPixelBuffer: pb, options: [:]).perform([req])
-        return found
+        if found { return true }
+        // Segunda pasada con el recorte ampliado ×4: el texto es diminuto y así
+        // Vision lo lee de forma fiable sea cual sea el arma o el contador.
+        guard let cg = upscaledCrop(pb, crop) else { return false }
+        var found2 = false
+        let req2 = VNRecognizeTextRequest { r, _ in
+            let obs = (r as? VNRecognizeTextRequest)?.results ?? []
+            found2 = obs.compactMap { $0.topCandidates(1).first?.string }
+                .contains(where: { MatchDetector.isCount($0) })
+        }
+        req2.recognitionLevel = .accurate
+        req2.usesLanguageCorrection = false
+        req2.minimumTextHeight = 0.02
+        try? VNImageRequestHandler(cgImage: cg, options: [:]).perform([req2])
+        return found2
+    }
+
+    /// Recorta la zona pedida y la amplía ×4 en una imagen propia, para que
+    /// Vision lea el contador pequeño.
+    private func upscaledCrop(_ pb: CVPixelBuffer, _ r: CGRect) -> CGImage? {
+        let W = CVPixelBufferGetWidth(pb), H = CVPixelBufferGetHeight(pb)
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pb) else { return nil }
+        let rb = CVPixelBufferGetBytesPerRow(pb)
+        guard let prov = CGDataProvider(dataInfo: nil, data: base, size: rb * H,
+                                        releaseData: { _, _, _ in }) else { return nil }
+        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue
+                                | CGBitmapInfo.byteOrder32Little.rawValue)
+        guard let full = CGImage(width: W, height: H, bitsPerComponent: 8, bitsPerPixel: 32,
+                                 bytesPerRow: rb, space: CGColorSpaceCreateDeviceRGB(),
+                                 bitmapInfo: info, provider: prov, decode: nil,
+                                 shouldInterpolate: true, intent: .defaultIntent) else { return nil }
+        let px = CGRect(x: r.minX * CGFloat(W), y: (1 - r.maxY) * CGFloat(H),
+                        width: r.width * CGFloat(W), height: r.height * CGFloat(H)).integral
+        guard let part = full.cropping(to: px), part.width > 4, part.height > 4 else { return nil }
+        let sw = part.width * 4, sh = part.height * 4
+        guard let ctx = CGContext(data: nil, width: sw, height: sh, bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(part, in: CGRect(x: 0, y: 0, width: sw, height: sh))
+        return ctx.makeImage()
     }
 
     /// Busca en la banda inferior una lectura que sea solo números y devuelve
