@@ -105,7 +105,7 @@ final class AimSolver {
 
         // Paneo con histéresis: el lado cambia a los 3 frames o si el error supera
         // 1,5°, y durante el burst se congela. El cambio se avisa con dos pulsos.
-        let halfFov = max(CGFloat(Settings.shared.fovDp) * UIScreen.main.scale / CGFloat(K.fw), 0.01)
+        let halfFov = max(CGFloat(Settings.shared.fovDp) / max(Detector.shared.screenW, 1), 0.01)
         pan.lock(firing)
         let out = pan.filter(Double(dx / halfFov), jump: lastErrDeg > 1.5)
         if out != lastPan, lastPan != 0 { Feedback.shared.doublePulse() }

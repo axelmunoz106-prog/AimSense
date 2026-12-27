@@ -19,6 +19,9 @@ final class Detector {
     /// FOV horizontal en grados y grados por píxel del frame.
     var hFov: Double = 80.0
     var degPerPx: Double = 80.0 / 640.0
+    /// Ancho de la pantalla en puntos, guardado para no tocar UIScreen desde el
+    /// hilo del motor (bloqueaba el solver).
+    private(set) var screenW: CGFloat = 390
 
     /// Último frame analizado y la cruz detectada en él (centro si no hay cruz).
     private(set) var lastFrame: CVPixelBuffer?
@@ -51,6 +54,7 @@ final class Detector {
             hFov = f
         }
         degPerPx = hFov / Double(K.fw)
+        screenW = max(UIScreen.main.bounds.width, 1)
     }
 
     @discardableResult

@@ -88,8 +88,12 @@ final class Seeker {
         guard on != ducked, CFAbsoluteTimeGetCurrent() - lastDuck > 0.3 else { return }
         ducked = on
         lastDuck = CFAbsoluteTimeGetCurrent()
-        let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, options: on ? [.mixWithOthers, .duckOthers] : [.mixWithOthers])
+        let opts: AVAudioSession.CategoryOptions = on ? [.mixWithOthers, .duckOthers] : [.mixWithOthers]
+        // setCategory puede tardar decenas de ms: fuera del hilo del motor para
+        // que no frene el pipeline.
+        DispatchQueue.global(qos: .utility).async {
+            try? AVAudioSession.sharedInstance().setCategory(.playback, options: opts)
+        }
     }
 
     /// Mapeo con zona muerta: 1 encima del objetivo, 0 a `range` grados o más.

@@ -16,6 +16,8 @@ final class Haptics {
     private var foreground = true
     private var retry: DispatchWorkItem?
     private var streak = 0
+    private var pulsePlayer: CHHapticPatternPlayer?
+    private let pulseQueue = DispatchQueue(label: "com.tudominio.aimsense.haptics")
 
     private init() {}
 
@@ -46,6 +48,7 @@ final class Haptics {
         retry = nil
         if let e = engine { e.stop(completionHandler: nil) }
         engine = nil
+        pulsePlayer = nil
         do {
             try? AVAudioSession.sharedInstance().setActive(true)
             let e = try CHHapticEngine()
@@ -54,16 +57,27 @@ final class Haptics {
             e.stoppedHandler = { [weak self] _ in
                 guard let self = self else { return }
                 self.coreActive = false
+                self.pulsePlayer = nil
                 Log.w("haptics", "el motor se paró; mientras tanto, vibración del sistema")
                 self.scheduleRetry(after: 1.0)
             }
             e.resetHandler = { [weak self] in
                 guard let self = self else { return }
                 self.coreActive = false
+                self.pulsePlayer = nil
                 self.scheduleRetry(after: 0.2)
             }
             try e.start()
             engine = e
+            // Patrón y reproductor listos de una vez: en cada pulso solo se lanza
+            // start(). Crear el reproductor en cada pulso bloqueaba el hilo del
+            // motor y disparaba la etapa "solver" a más de 100 ms.
+            let i = CHHapticEventParameter(parameterID: .hapticIntensity, value: 1.0)
+            let s = CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.7)
+            let ev = CHHapticEvent(eventType: .hapticTransient, parameters: [i, s], relativeTime: 0)
+            if let pattern = try? CHHapticPattern(events: [ev], parameters: []) {
+                pulsePlayer = try? e.makePlayer(with: pattern)
+            }
             coreActive = true
             streak = 0
             Log.i("haptics", "motor Core Haptics activo")
@@ -95,13 +109,8 @@ final class Haptics {
         guard now - last > 0.035 else { return }
         last = now
 
-        if coreActive, let engine {
-            let i = CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity)
-            let s = CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.7)
-            let ev = CHHapticEvent(eventType: .hapticTransient,
-                                   parameters: [i, s], relativeTime: 0)
-            if let p = try? CHHapticPattern(events: [ev], parameters: []),
-               let pl = try? engine.makePlayer(with: p) { _ = try? pl.start(atTime: 0) }
+        if coreActive, let pl = pulsePlayer {
+            pulseQueue.async { _ = try? pl.start(atTime: 0) }
             return
         }
         // Vibración del sistema (~0,4 s): se espacia para que no se solapen.

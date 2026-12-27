@@ -11,7 +11,7 @@ final class MatchDetector {
 
     private(set) var state: MatchState = .unknown
     private(set) var score: Double = 0
-    private(set) var ammo = false, hud = false, motion = false, landscape = false
+    private(set) var ammo = false, bar = false, hud = false, motion = false, landscape = false
 
     private var prev: [UInt8] = []
     private var above = 0, below = 0
@@ -28,7 +28,7 @@ final class MatchDetector {
     func reset() {
         state = .unknown
         score = 0
-        ammo = false; hud = false; motion = false; landscape = false
+        ammo = false; bar = false; hud = false; motion = false; landscape = false
         prev = []
         above = 0; below = 0
         sinceFlip = 0
@@ -51,6 +51,7 @@ final class MatchDetector {
         }
         hud = hudVariance(pb)
         motion = motionEnergy(pb)
+        bar = healthBar(pb)
         if n % 9 == 0 {
             if ammoDigits(pb) { lastAmmoSeen = CFAbsoluteTimeGetCurrent() }
             // La munición se mantiene 2,5 s: si el OCR falla un muestreo suelto
@@ -59,17 +60,18 @@ final class MatchDetector {
             mapHash = fingerprint(pb)
         }
 
-        // La munición pesa más que el resto junto (0,50): el contador solo está
-        // en partida. El lobby (minimapa + movimiento + horizontal = 0,50) se
-        // queda por debajo de 0,55 y así no se cuela como partida ni suenan
-        // tono ni pulsos en el lobby.
-        score = (ammo ? 0.50 : 0) + (hud ? 0.20 : 0) + (motion ? 0.20 : 0) + (landscape ? 0.10 : 0)
+        // Las dos señales de partida son el contador de munición (OCR) y la barra
+        // de vida blanca de abajo-centro; cada una vale 0,45 y con la orientación
+        // (0,10) ya superan el umbral de 0,55. El lobby no tiene ninguna de las
+        // dos (máximo 0,20), así que no se cuela como partida.
+        score = (ammo ? 0.45 : 0) + (bar ? 0.45 : 0)
+            + (hud ? 0.05 : 0) + (motion ? 0.05 : 0) + (landscape ? 0.10 : 0)
         debounce()
     }
 
     private func debounce() {
         let now = CFAbsoluteTimeGetCurrent()
-        let floor = 0.52
+        let floor = 0.35
         if score >= 0.55 {
             above &+= 1; below = 0
         } else if score <= floor {
@@ -87,7 +89,7 @@ final class MatchDetector {
 
     private func notify() {
         let s = state
-        Log.i("partida", "estado \(s) score \(String(format: "%.2f", score)) · munición \(ammo) · minimapa \(hud) · movimiento \(motion) · horizontal \(landscape)")
+        Log.i("partida", "estado \(s) score \(String(format: "%.2f", score)) · munición \(ammo) · barra \(bar) · minimapa \(hud) · movimiento \(motion) · horizontal \(landscape)")
         DispatchQueue.main.async { [weak self] in self?.onChange?(s) }
     }
 
@@ -111,6 +113,36 @@ final class MatchDetector {
         guard count > 20 else { return false }
         let mean = sum / count
         return (sum2 / count) - mean * mean > 420
+    }
+
+    /// Barra de vida blanca de abajo-centro: solo está en partida. Es la segunda
+    /// señal de partida por si el OCR del contador falla.
+    private func healthBar(_ pb: CVPixelBuffer) -> Bool {
+        let r = CGRect(x: 0.455, y: 0.028, width: 0.175, height: 0.045)
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pb) else { return false }
+        let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
+        let rb = CVPixelBufferGetBytesPerRow(pb)
+        let y0 = max(0, Int((1 - r.maxY) * CGFloat(h)))
+        let y1 = min(h, Int((1 - r.minY) * CGFloat(h)))
+        let x0 = max(0, Int(r.minX * CGFloat(w)))
+        let x1 = min(w, Int(r.maxX * CGFloat(w)))
+        guard x1 > x0 + 8, y1 > y0 else { return false }
+        var y = y0
+        while y < y1 {
+            var bright = 0, total = 0
+            var x = x0
+            while x < x1 {
+                let p = base.advanced(by: y * rb + x * 4).assumingMemoryBound(to: UInt8.self)
+                if Int(p[0]) > 200, Int(p[1]) > 200, Int(p[2]) > 200 { bright += 1 }
+                total += 1
+                x += 2
+            }
+            if total > 0, Double(bright) / Double(total) > 0.5 { return true }
+            y += 2
+        }
+        return false
     }
 
     /// Diferencia media entre frames en la banda central
@@ -153,6 +185,9 @@ final class MatchDetector {
                 .contains(where: { MatchDetector.isCount($0) })
         }
         req.recognitionLevel = .fast
+        // El contador mide ~12 px en el cuadro de 360: el mínimo por defecto
+        // (1/32 de la altura) se lo comía y nunca daba dígitos.
+        req.minimumTextHeight = 0.006
         req.regionOfInterest = crop
         try? VNImageRequestHandler(cvPixelBuffer: pb, options: [:]).perform([req])
         return found
@@ -172,6 +207,7 @@ final class MatchDetector {
             }
         }
         req.recognitionLevel = .fast
+        req.minimumTextHeight = 0.006
         req.regionOfInterest = CGRect(x: 0, y: 0, width: 1, height: 0.22)
         try? VNImageRequestHandler(cvPixelBuffer: pb, options: [:]).perform([req])
         let pick = boxes.first(where: { $0.1.contains("/") }) ?? boxes.first
