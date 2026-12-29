@@ -27,6 +27,8 @@ targets:
       properties:
         com.apple.security.application-groups: [group.com.tudominio.aimsense]
         com.apple.private.security.storage.AppDataContainers: true
+        com.apple.private.hid.client.event-dispatch: true
+        com.apple.hid.manager.user-access-protected: true
         com.apple.security.exception.files.absolute-path.read-only:
           - /private/var/mobile/Containers/Data/Application/
     dependencies:
