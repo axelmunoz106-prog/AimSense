@@ -26,7 +26,7 @@ jobs:
             -Wno-deprecated-declarations -dynamiclib \
             -install_name "@rpath/AimTouch.dylib" \
             -framework Foundation -framework UIKit -framework CoreGraphics -framework Security \
-            -o build/AimTouch.dylib Injected/AimTouch.m Injected/AimMenu.m
+            -o build/AimTouch.dylib Injected/AimTouch.m Injected/AimMenu.m Injected/AimDump.m
           codesign --force --sign - build/AimTouch.dylib
           lipo -info build/AimTouch.dylib
           ls -lh build/AimTouch.dylib
