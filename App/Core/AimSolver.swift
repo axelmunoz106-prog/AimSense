@@ -37,6 +37,8 @@ final class AimSolver {
     }
 
     func update(target: Target?, firing: Bool, strength: Double) {
+        // Aprovecha para ver si CODM tiene el puente abierto (dylib AimTouch).
+        TouchInjector.shared.refresh()
         guard let t = target else {
             if hadTarget { hadTarget = false; Log.i("solve", "objetivo perdido") }
             lastErrDeg = 99
@@ -94,10 +96,14 @@ final class AimSolver {
 
         // Mover la mira de verdad: fuera de la zona muerta se inyecta un
         // arrastre hacia el enemigo (grados → puntos con la sensibilidad del
-        // juego), con tope por frame para que el giro no sea un salto.
-        if Settings.shared.moveAim, lastErrDeg > dead {
-            let gain = Settings.shared.aimGain
-            let maxPt = Settings.shared.aimMaxPt
+        // juego), con tope por frame para que el giro no sea un salto. Al
+        // disparar se empuja más fuerte y la zona muerta no se ensancha: el
+        // retroceso y el blanco en movimiento piden respuesta inmediata.
+        let push = firing ? 1.6 : 1.0
+        let gate = firing ? Settings.shared.deadZoneDeg : dead
+        if Settings.shared.moveAim, lastErrDeg > gate {
+            let gain = Settings.shared.aimGain * push
+            let maxPt = Settings.shared.aimMaxPt * (firing ? 1.3 : 1.0)
             var px = Double(dx) * hFov * gain
             var py = Double(dy) * hFov * Double(K.fh) / Double(K.fw) * gain
             let m = hypot(px, py)

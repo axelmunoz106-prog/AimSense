@@ -71,10 +71,11 @@ struct ArmView: View {
                         Slider(value: $settings.anchorY, in: 0.1...0.9, step: 0.02)
                         Toggle("Invertir eje X", isOn: $settings.invertAimX)
                         Toggle("Invertir eje Y", isOn: $settings.invertAimY)
+                        LabeledContent("Vía", value: TouchInjector.shared.backend.rawValue)
                         Button("Probar arrastre") { TouchInjector.shared.probe() }
-                        Text(TouchInjector.shared.available
-                             ? "AimSense mueve la mira inyectando toques (API privada de iOS): solo en instalaciones hechas a mano, no en la App Store."
-                             : "IOHID no está disponible en este iOS: no se pueden inyectar toques.")
+                        Text(TouchInjector.shared.backend == .dylib
+                             ? "Los toques los mete AimTouch dentro de CODM: llegan al juego aunque iOS no deje inyectar desde fuera."
+                             : "Con AimTouch inyectado en CODM los toques siempre llegan; sin él se usan los de IOHID (API privada, a veces iOS los descarta).")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

@@ -1,0 +1,39 @@
+name: AimTouch dylib
+
+# Compila el puente que se inyecta dentro de CODM: sintetiza toques reales en
+# el juego (los del sistema desde fuera a veces se descartan). No toca la app
+# de AimSense; el dylib se descarga del artifact y se inyecta al firmar CODM.
+on:
+  push:
+    paths:
+      - "Injected/**"
+      - ".github/workflows/touch.yml"
+  workflow_dispatch:
+
+jobs:
+  dylib:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compilar AimTouch.dylib
+        run: |
+          set -euo pipefail
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p build
+          xcrun --sdk iphoneos clang -arch arm64 -isysroot "$SDK" \
+            -miphoneos-version-min=14.0 -fobjc-arc -O2 -Wall \
+            -Wno-deprecated-declarations -dynamiclib \
+            -install_name "@rpath/AimTouch.dylib" \
+            -framework Foundation -framework UIKit -framework CoreGraphics \
+            -o build/AimTouch.dylib Injected/AimTouch.m
+          codesign --force --sign - build/AimTouch.dylib
+          lipo -info build/AimTouch.dylib
+          ls -lh build/AimTouch.dylib
+
+      - name: Subir el dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: AimTouch-dylib
+          path: build/AimTouch.dylib
+          if-no-files-found: error
