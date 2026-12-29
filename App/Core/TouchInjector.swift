@@ -86,23 +86,44 @@ final class TouchInjector {
     }
 
     private init() {
-        let path = "/System/Library/PrivateFrameworks/IOKit.framework/IOKit"
-        guard let h = dlopen(path, RTLD_NOW),
-              let pCreate = dlsym(h, "IOHIDEventSystemClientCreate"),
-              let pDispatch = dlsym(h, "IOHIDEventSystemClientDispatchEvent"),
-              let pDigitizer = dlsym(h, "IOHIDEventCreateDigitizerEvent"),
-              let pFinger = dlsym(h, "IOHIDEventCreateDigitizerFingerEvent"),
-              let pAppend = dlsym(h, "IOHIDEventAppendEvent") else {
-            Log.e("toque", "IOHID no disponible")
-            return
+        // IOKit está en Frameworks (no en PrivateFrameworks) y no viene cargado
+        // en el proceso: se abre a mano. Si el sistema ya lo tiene cargado,
+        // RTLD_DEFAULT también encuentra los símbolos.
+        var h: UnsafeMutableRawPointer? = nil
+        for path in ["/System/Library/Frameworks/IOKit.framework/IOKit",
+                     "/System/Library/PrivateFrameworks/IOKit.framework/IOKit"] {
+            h = dlopen(path, RTLD_NOW)
+            if h != nil {
+                Log.i("toque", "IOKit abierto: \(path)")
+                break
+            }
+        }
+        // RTLD_DEFAULT en Darwin es (void *)-2; Swift no lo exporta.
+        let look: UnsafeMutableRawPointer? = h ?? UnsafeMutableRawPointer(bitPattern: -2)
+        func sym(_ name: String) -> UnsafeMutableRawPointer? { dlsym(look, name) }
+
+        guard let pCreate = sym("IOHIDEventSystemClientCreate") else {
+            Log.e("toque", "falta IOHIDEventSystemClientCreate"); return
+        }
+        guard let pDispatch = sym("IOHIDEventSystemClientDispatchEvent") else {
+            Log.e("toque", "falta IOHIDEventSystemClientDispatchEvent"); return
+        }
+        guard let pDigitizer = sym("IOHIDEventCreateDigitizerEvent") else {
+            Log.e("toque", "falta IOHIDEventCreateDigitizerEvent"); return
+        }
+        guard let pFinger = sym("IOHIDEventCreateDigitizerFingerEvent") else {
+            Log.e("toque", "falta IOHIDEventCreateDigitizerFingerEvent"); return
+        }
+        guard let pAppend = sym("IOHIDEventAppendEvent") else {
+            Log.e("toque", "falta IOHIDEventAppendEvent"); return
         }
         createDigitizer = unsafeBitCast(pDigitizer, to: DigitizerFn.self)
         createFinger = unsafeBitCast(pFinger, to: FingerFn.self)
         append = unsafeBitCast(pAppend, to: AppendFn.self)
         dispatchFn = unsafeBitCast(pDispatch, to: DispatchFn.self)
-        setFloat = dlsym(h, "IOHIDEventSetFloatValue").map { unsafeBitCast($0, to: SetFloatFn.self) }
-        setInt = dlsym(h, "IOHIDEventSetIntegerValue").map { unsafeBitCast($0, to: SetIntFn.self) }
-        setSender = dlsym(h, "IOHIDEventSetSenderID").map { unsafeBitCast($0, to: SenderFn.self) }
+        setFloat = sym("IOHIDEventSetFloatValue").map { unsafeBitCast($0, to: SetFloatFn.self) }
+        setInt = sym("IOHIDEventSetIntegerValue").map { unsafeBitCast($0, to: SetIntFn.self) }
+        setSender = sym("IOHIDEventSetSenderID").map { unsafeBitCast($0, to: SenderFn.self) }
 
         let create = unsafeBitCast(pCreate, to: ClientCreateFn.self)
         client = create(nil)
