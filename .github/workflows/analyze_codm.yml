@@ -1,15 +1,15 @@
 name: Analizar IPA CODM
 
 # Solo a mano: descarga el IPA descifrado de CODM y saca la estructura, los
-# Info.plist, clases, bundles y datos útiles para AimSense. El IPA no se guarda
-# en el repo; los resultados salen en el resumen y como artifact.
+# Info.plist, textos y configuraciones útiles para AimSense. El IPA no se
+# guarda en el repo; los resultados salen en el resumen y como artifact.
 on:
   workflow_dispatch:
     inputs:
       url:
         description: Enlace directo del IPA
         required: false
-        default: https://store-na-phx-3.gofile.io/download/web/649d939f-46f0-4e38-86b7-0bdb42567fc3/com.activision.callofduty.shooter-1.0.59-Decrypted.ipa
+        default: https://cold-eu-par-3.gofile.io/download/web/b6ee05d9-d420-4b30-bf84-699182b239b2/com.activision.callofduty.shooter-1.0.59-Decrypted.ipa
 
 jobs:
   scan:
@@ -20,18 +20,18 @@ jobs:
 
       - name: Descargar el IPA
         env:
-          IPA_URL: ${{ inputs.url }}
-          GOFILE_TOKEN: ${{ secrets.GOFILE_TOKEN }}
+          IPA_URL: ${{ inputs.url }
+          GOFILE_TOKEN: ${{ secrets.GOFILE_TOKEN }
         run: |
           set -euo pipefail
           mkdir -p ipa
-          URL="$IPA_URL"
-          if [ -z "$URL" ]; then
-            URL="https://store-na-phx-3.gofile.io/download/web/649d939f-46f0-4e38-86b7-0bdb42567fc3/com.activision.callofduty.shooter-1.0.59-Decrypted.ipa"
+          URL="${IPA_URL"
+          if [ -z "${URL" ]; then
+            URL="https://cold-eu-par-3.gofile.io/download/web/b6ee05d9-d420-4b30-bf84-699182b239b2/com.activision.callofduty.shooter-1.0.59-Decrypted.ipa"
           fi
-          echo "Descargando $URL"
-          curl -fL --retry 3 --retry-delay 5 -H "Cookie: accountToken=${GOFILE_TOKEN:-4WrGlMcVQfHMl6u2MAsvk34P8ek05LFx}" \
-            -o ipa/codm.ipa "$URL"
+          echo "Descargando ${URL"
+          curl -fL --retry 3 --retry-delay 5 -H "Cookie: accountToken=${GOFILE_TOKEN:-OiujhBMPPopwc66WsJ5nC0VarQ3cr6Y2}" \
+            -o ipa/codm.ipa "${URL"
           ls -lh ipa/codm.ipa
           head -c 2 ipa/codm.ipa | od -c | head -1
           head -c 2 ipa/codm.ipa | grep -q PK || { echo "No parece un ZIP/IPA"; head -c 400 ipa/codm.ipa; exit 1; }
@@ -50,6 +50,7 @@ jobs:
           python3 tools/ipa_deep.py ipa/codm.ipa out | tee -a deep.log || echo "fallo el analisis a fondo" >> deep.log
           python3 tools/ipa_deep2.py ipa/codm.ipa out | tee -a deep.log || echo "fallo la tercera pasada" >> deep.log
           python3 tools/ipa_pak.py ipa/codm.ipa out | tee -a deep.log || echo "fallo la pasada de los pak" >> deep.log
+          python3 tools/ipa_datos.py ipa/codm.ipa out | tee -a deep.log || echo "fallo la pasada de datos" >> deep.log
           ls -la out | head -30
 
       - name: Subir los hallazgos
@@ -62,7 +63,8 @@ jobs:
       - name: Resumen
         if: always()
         run: |
-          { echo '## Hallazgos'; echo '```'; head -c 190000 out/hallazgos.md 2>/dev/null || cat scan.log; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          { echo '## Análisis a fondo'; echo '```'; head -c 190000 out/deep.md 2>/dev/null || tail -80 deep.log; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          { echo '## Clases y bundles'; echo '```'; head -c 190000 out/deep2.md 2>/dev/null || tail -80 deep.log; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          { echo '## Dentro de los pak'; echo '```'; head -c 190000 out/pak.md 2>/dev/null || tail -80 deep.log; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '## Hallazgos'; echo '```'; head -c 190000 out/hallazgos.md 2>/dev/null || cat scan.log; echo; echo '```'; } >> "${GITHUB_STEP_SUMMARY"
+          { echo '## Análisis a fondo'; echo '```'; head -c 190000 out/deep.md 2>/dev/null || tail -80 deep.log; echo; echo '```'; } >> "${GITHUB_STEP_SUMMARY"
+          { echo '## Clases y bundles'; echo '```'; head -c 190000 out/deep2.md 2>/dev/null || tail -80 deep.log; echo; echo '```'; } >> "${GITHUB_STEP_SUMMARY"
+          { echo '## Dentro de los pak'; echo '```'; head -c 190000 out/pak.md 2>/dev/null || tail -80 deep.log; echo; echo '```'; } >> "${GITHUB_STEP_SUMMARY"
+          { echo '## Cuenta de invitado y apuntado'; echo '```'; head -c 190000 out/datos.md 2>/dev/null || tail -80 deep.log; echo; echo '```'; } >> "${GITHUB_STEP_SUMMARY"
