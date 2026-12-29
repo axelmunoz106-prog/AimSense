@@ -38,6 +38,7 @@ final class AssistEngine {
         PlateText.shared.reset()
         ScopeDetector.shared.reset()
         Seeker.shared.silence()
+        TouchInjector.shared.cancel()
         Diag.shared.firing = false
         LoopbackClient.shared.stop()
         BackgroundKeeper.shared.stop()

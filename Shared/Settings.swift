@@ -24,6 +24,18 @@ final class Settings: ObservableObject {
     @Published var predictMs: Double
     /// Confirmar candidatos con OCR de la placa (se apaga para medir su coste).
     @Published var plateOCR: Bool
+    /// Mover la mira de verdad: inyecta arrastres táctiles (API privada de iOS).
+    @Published var moveAim: Bool
+    /// Puntos de arrastre por grado de error: la sensibilidad del juego.
+    @Published var aimGain: Double
+    /// Tope de puntos por cada arrastre inyectado (evita saltos bruscos).
+    @Published var aimMaxPt: Double
+    /// Punto de la pantalla (0...1, en retrato) donde se apoya el dedo inyectado.
+    @Published var anchorX: Double
+    @Published var anchorY: Double
+    /// Invertir el sentido de cada eje si el juego gira al contrario.
+    @Published var invertAimX: Bool
+    @Published var invertAimY: Bool
     /// El asistente está armado (vibra cuando hay objetivo).
     @Published var armed: Bool
     /// Ya pasó por el onboarding.
@@ -70,6 +82,13 @@ final class Settings: ObservableObject {
         predictAim = d.object(forKey: "predictAim") as? Bool ?? true
         predictMs = d.object(forKey: "predictMs") as? Double ?? 120
         plateOCR = d.object(forKey: "plateOCR") as? Bool ?? true
+        moveAim = d.object(forKey: "moveAim") as? Bool ?? true
+        aimGain = d.object(forKey: "aimGain") as? Double ?? 3.0
+        aimMaxPt = d.object(forKey: "aimMaxPt") as? Double ?? 25
+        anchorX = d.object(forKey: "anchorX") as? Double ?? 0.5
+        anchorY = d.object(forKey: "anchorY") as? Double ?? 0.5
+        invertAimX = d.object(forKey: "invertAimX") as? Bool ?? false
+        invertAimY = d.object(forKey: "invertAimY") as? Bool ?? false
         armed = false
         onboarded = d.bool(forKey: "onboarded")
 
@@ -90,6 +109,13 @@ final class Settings: ObservableObject {
         defaults.set(predictAim, forKey: "predictAim")
         defaults.set(predictMs, forKey: "predictMs")
         defaults.set(plateOCR, forKey: "plateOCR")
+        defaults.set(moveAim, forKey: "moveAim")
+        defaults.set(aimGain, forKey: "aimGain")
+        defaults.set(aimMaxPt, forKey: "aimMaxPt")
+        defaults.set(anchorX, forKey: "anchorX")
+        defaults.set(anchorY, forKey: "anchorY")
+        defaults.set(invertAimX, forKey: "invertAimX")
+        defaults.set(invertAimY, forKey: "invertAimY")
         defaults.set(onboarded, forKey: "onboarded")
     }
 }

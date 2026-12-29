@@ -43,6 +43,7 @@ final class AimSolver {
             pan.reset()
             lastPan = 0
             wasPulsing = false
+            TouchInjector.shared.cancel()
             Seeker.shared.silence()
             return
         }
@@ -90,6 +91,19 @@ final class AimSolver {
         // En burst el margen se ensancha (×1,5): los tiros 2 y 3 siguen contando.
         var dead = Settings.shared.deadZoneDeg
         if firing { dead *= 1.5 }
+
+        // Mover la mira de verdad: fuera de la zona muerta se inyecta un
+        // arrastre hacia el enemigo (grados → puntos con la sensibilidad del
+        // juego), con tope por frame para que el giro no sea un salto.
+        if Settings.shared.moveAim, lastErrDeg > dead {
+            let gain = Settings.shared.aimGain
+            let maxPt = Settings.shared.aimMaxPt
+            var px = Double(dx) * hFov * gain
+            var py = Double(dy) * hFov * Double(K.fh) / Double(K.fw) * gain
+            let m = hypot(px, py)
+            if m > maxPt, m > 0 { px *= maxPt / m; py *= maxPt / m }
+            TouchInjector.shared.drag(dxPt: px, dyPt: py)
+        }
         // El alcance del canal crece con el FOV: con 80° son ~26°, no 16°, para
         // que el tono y los pulsos se noten también cuando el objetivo está a un
         // lado de la mira y no justo debajo.

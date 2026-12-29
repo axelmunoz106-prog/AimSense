@@ -54,6 +54,32 @@ struct ArmView: View {
                     }
                 }
 
+                Section("Mover la mira") {
+                    Toggle("Mover la mira con toques", isOn: $settings.moveAim)
+                    if settings.moveAim {
+                        Text(String(format: "Arrastre %.1f pt por grado · tope %.0f pt por toque",
+                                    settings.aimGain, settings.aimMaxPt))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Slider(value: $settings.aimGain, in: 0.5...12, step: 0.5)
+                        Slider(value: $settings.aimMaxPt, in: 5...80, step: 5)
+                        Text(String(format: "Dedo en x %.0f%% · y %.0f%% de la pantalla",
+                                    settings.anchorX * 100, settings.anchorY * 100))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Slider(value: $settings.anchorX, in: 0.1...0.9, step: 0.02)
+                        Slider(value: $settings.anchorY, in: 0.1...0.9, step: 0.02)
+                        Toggle("Invertir eje X", isOn: $settings.invertAimX)
+                        Toggle("Invertir eje Y", isOn: $settings.invertAimY)
+                        Button("Probar arrastre") { TouchInjector.shared.probe() }
+                        Text(TouchInjector.shared.available
+                             ? "AimSense mueve la mira inyectando toques (API privada de iOS): solo en instalaciones hechas a mano, no en la App Store."
+                             : "IOHID no está disponible en este iOS: no se pueden inyectar toques.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 Section("Partida") {
                     LabeledContent("Estado", value: armStateText)
                     if !arm.note.isEmpty {
@@ -74,11 +100,14 @@ struct ArmView: View {
                     HStack(spacing: 12) {
                         BroadcastPicker()
                             .frame(width: 44, height: 44)
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(broadcasting ? "Difusión activa" : "Difusión detenida")
                                 .font(.headline)
-                            Text("Pulsa el botón, elige AimSense y abre CODM.")
+                            Text("1. Toca el botón y elige AimSense.\n2. En iOS, toca “Iniciar transmisión”.\n3. Activa “Activo” aquí; AimSense abrirá CODM.")
                                 .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text("La difusión conecta la imagen del juego; AimSense mueve la mira inyectando toques.")
+                                .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -96,6 +125,7 @@ struct ArmView: View {
                     LabeledContent("Error medio", value: String(format: "%.1f°", diag.avgErr))
                     LabeledContent("Detecciones", value: "\(diag.hits)")
                     LabeledContent("Pulsos", value: "\(diag.pulses)")
+                    LabeledContent("Toques", value: "\(TouchInjector.shared.count)")
                     LabeledContent("FPS", value: String(format: "%.0f", diag.fps))
                     LabeledContent("Frames", value: "\(diag.frames)")
                     let c = diag.stage
