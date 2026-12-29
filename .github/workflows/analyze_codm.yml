@@ -18,6 +18,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "6.0.x"
+
       - name: Descargar el IPA
         env:
           IPA_URL: ${{ inputs.url }}
@@ -53,6 +57,21 @@ jobs:
           python3 tools/ipa_datos.py ipa/codm.ipa out | tee -a deep.log || echo "fallo la pasada de datos" >> deep.log
           ls -la out | head -30
 
+      - name: Volcar clases IL2CPP (offsets)
+        run: |
+          set -euo pipefail
+          mkdir -p dump
+          python3 tools/il2cpp_clases.py saca ipa/codm.ipa dump
+          curl -fL --retry 3 -o dump/Il2CppDumper.zip https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-net6-v6.7.46.zip
+          unzip -q -o dump/Il2CppDumper.zip -d dump/il2cppdumper
+          ls dump/il2cppdumper | head -20
+          dotnet dump/il2cppdumper/Il2CppDumper.dll dump/cod dump/global-metadata.dat dump/out > dump/dumper.log 2>&1 || echo "fallo Il2CppDumper" >> dump/dumper.log
+          tail -30 dump/dumper.log
+          if [ -f dump/out/dump.cs ]; then
+            python3 tools/il2cpp_clases.py filtra dump/out/dump.cs out/il2cpp_clases.md
+            ls -lh out/il2cpp_clases.md
+          fi
+
       - name: Subir los hallazgos
         uses: actions/upload-artifact@v4
         with:
@@ -68,3 +87,4 @@ jobs:
           { echo '## Clases y bundles'; echo '```'; head -c 190000 out/deep2.md 2>/dev/null || tail -80 deep.log; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           { echo '## Dentro de los pak'; echo '```'; head -c 190000 out/pak.md 2>/dev/null || tail -80 deep.log; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           { echo '## Cuenta de invitado y apuntado'; echo '```'; head -c 190000 out/datos.md 2>/dev/null || tail -80 deep.log; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '## Clases y offsets IL2CPP'; echo '```'; head -c 190000 out/il2cpp_clases.md 2>/dev/null || tail -40 dump/dumper.log; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
